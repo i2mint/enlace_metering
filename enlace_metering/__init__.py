@@ -42,6 +42,7 @@ _LAZY = {
     "token_email": "enlace_metering.middleware",
     "current_email": "enlace_metering.middleware",
     "CostEstimator": "enlace_metering.middleware",
+    "FreeCallPredicate": "enlace_metering.middleware",
     "CostExtractor": "enlace_metering.middleware",
     "PartialSpend": "enlace_metering.middleware",
     "PartialSpendExtractor": "enlace_metering.middleware",

@@ -75,6 +75,12 @@ _CURRENT_EMAIL: ContextVar[Optional[str]] = ContextVar(
 #: accumulated usage instead.
 CostEstimator = Callable[[str, Mapping[str, Any]], Optional[float]]
 
+#: Says a call is free: ``(tool_name, arguments) -> bool``. Host-supplied (the
+#: middleware learns no tool's semantics). A call it marks free is recorded but not
+#: gated, so a capped caller keeps dry-run previews and zero-cost forms. It must
+#: fail closed: an exception, or any answer other than ``True``, gates the call.
+FreeCallPredicate = Callable[[str, Mapping[str, Any]], bool]
+
 #: Pull the *actual* ``cost_usd`` out of a tool result for the ledger.
 CostExtractor = Callable[[Any], Union[float, "PartialSpend", None]]
 
@@ -1299,6 +1305,12 @@ class MeteringMiddleware(Middleware):
             :class:`PartialSpend` (default reads ``cost_usd_actual`` / ``cost_usd``
             from ``structured_content`` and flags ``has_unknown_costs`` results as
             ``cost_is_lower_bound``).
+        is_free_call: optional :data:`FreeCallPredicate`; a call it answers ``True``
+            for is recorded (``free_call: true`` on its rows) but never gated, so a
+            capped caller keeps free forms such as dry-run previews. Default ``None``:
+            every metered call is gated. Fails closed (an exception, or an answer
+            other than ``True``, gates the call). Look any schema it needs up
+            server-side; never take it from the client.
         metered_tools: when given, only these tools are gated (others are recorded,
             never denied); ``None`` gates every tool.
         extract_partial_spend: reads what a FAILED call spent off its exception
@@ -1330,6 +1342,7 @@ class MeteringMiddleware(Middleware):
         estimate_cost: Optional[CostEstimator] = None,
         extract_cost: Optional[CostExtractor] = None,
         metered_tools: Optional[set[str]] = None,
+        is_free_call: Optional[FreeCallPredicate] = None,
         extract_partial_spend: Optional[PartialSpendExtractor] = None,
         redact: Optional[Redactor] = None,
         redact_logs: Union[bool, str, Iterable[str]] = ALL_LOGGERS,
@@ -1347,6 +1360,7 @@ class MeteringMiddleware(Middleware):
         # free/read-only tools (list/get/help) to retrieve what they already made.
         # ``None`` gates every tool.
         self.metered_tools = set(metered_tools) if metered_tools is not None else None
+        self.is_free_call = is_free_call
         self.redact: Redactor = redact or redact_secrets
         if redact_logs:
             if redact_logs is True:
@@ -1426,6 +1440,19 @@ class MeteringMiddleware(Middleware):
             _CURRENT_REDACTOR.reset(redactor)
             _CURRENT_EMAIL.reset(token)
 
+    def _is_free(self, tool, args) -> bool:
+        """Whether the host's predicate marks this call free. Fails closed: only an
+        answer of exactly ``True`` skips the gate; an exception is logged and gates."""
+        if self.is_free_call is None:
+            return False
+        try:
+            return self.is_free_call(tool, args) is True
+        except Exception:  # noqa: BLE001 — a broken predicate must never open the gate
+            _logger.warning(
+                "enlace_metering: is_free_call failed; gating the call", exc_info=True
+            )
+            return False
+
     async def _gate_and_meter(self, context, call_next, email: str):
         tool = getattr(context.message, "name", None)
         args = getattr(context.message, "arguments", None) or {}
@@ -1436,7 +1463,8 @@ class MeteringMiddleware(Middleware):
         # makes the gate forward-looking; otherwise the policy blocks on already-
         # accumulated usage.
         proposed = None
-        if self.metered_tools is None or tool in self.metered_tools:
+        free = self._is_free(tool, args)
+        if not free and (self.metered_tools is None or tool in self.metered_tools):
             if self.estimate_cost is not None:
                 try:
                     proposed = self.estimate_cost(tool, args)
@@ -1464,6 +1492,8 @@ class MeteringMiddleware(Middleware):
             "status": "started",
             "proposed_cost_usd": proposed,
         }
+        if free:
+            entry["free_call"] = True
         # Write-ahead: refuse if we can't even record that it started — a costed call
         # must never spend on a shared key with no recoverable trace.
         try:
@@ -1522,6 +1552,7 @@ __all__ = [
     "token_email",
     "current_email",
     "CostEstimator",
+    "FreeCallPredicate",
     "CostExtractor",
     "PartialSpend",
     "PartialSpendExtractor",

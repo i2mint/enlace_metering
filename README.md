@@ -50,7 +50,7 @@ All are constructors returning a `GatePolicy`; compose with `require_all` / `per
 - `per_principal({email: policy}, default=…)` — tiered plans (owner unlimited, others capped).
 - `require_all(*policies)` — AND / most-restrictive (first denial wins).
 
-Forward-looking gating (deny a call that *would* cross a cap) needs a proposed-cost estimate — pass `estimate_cost=(tool, args) -> usd|None` to the middleware. Without one, caps block on already-accumulated usage ("you've hit your limit").
+Forward-looking gating (deny a call that *would* cross a cap) needs a proposed-cost estimate — pass `estimate_cost=(tool, args) -> usd|None` to the middleware. Without one, caps block on already-accumulated usage ("you've hit your limit"). Pass `is_free_call=(tool, args) -> bool` to keep a capped caller's free forms (dry-run previews, zero-cost paths): a call it marks free is recorded (`free_call: true`) but not gated. It fails closed (an exception or any non-`True` answer gates the call), and any schema it needs must be looked up server-side, never taken from the client.
 
 ## Ledger layout
 
