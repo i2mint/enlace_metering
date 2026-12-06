@@ -51,8 +51,16 @@ def _octal(value, *, only=None):
     )
 
 
-def _surrogates(value):
-    return json.dumps(value)  # ensure_ascii writes a non-BMP character as a surrogate pair
+def _octal_short(value):
+    """Short octal (``\\42``) where the next character cannot be read as a digit of it."""
+    out = []
+    for i, c in enumerate(value):
+        if ord(c) < 64 and not c.isalnum():
+            nxt = value[i + 1 : i + 2]
+            out.append(f"\\{ord(c):o}" if not nxt or nxt not in "01234567" else f"\\{ord(c):03o}")
+        else:
+            out.append(c)
+    return "".join(out)
 
 
 ENCODINGS = {
@@ -68,6 +76,22 @@ ENCODINGS = {
     "octal-quote-only": lambda v: _octal(v, only={'"', "'"}),
     "json": json.dumps,
     "json-in-repr": lambda v: repr(json.dumps(v)),
+    # forms a different encoder writes (review of the first version)
+    "html-no-quote-escape": lambda v: html.escape(v, quote=False).replace('"', "&#34;"),
+    "html-decimal-refs": lambda v: "".join(f"&#{ord(c)};" if not c.isalnum() else c for c in v),
+    "html-hex-refs": lambda v: "".join(f"&#x{ord(c):X};" if not c.isalnum() else c for c in v),
+    "html-numeric-twice": lambda v: html.escape(v).replace("&#x27;", "&#39;").replace("&", "&amp;"),
+    "percent-every-symbol": lambda v: "".join(
+        c if c.isalnum() and c.isascii() else "".join(f"%{b:02X}" for b in c.encode()) for c in v
+    ),
+    "percent-tilde-and-parens": lambda v: quote(v, safe="").replace("~", "%7E").replace("(", "%28"),
+    "octal-short": lambda v: _octal_short(v),
+    "octal-utf8-bytes": lambda v: "".join(
+        "".join(f"\\{b:03o}" for b in c.encode()) if not c.isascii() else c for c in v
+    ),
+    "bytes-repr-upper-hex": lambda v: "".join(
+        "".join(f"\\x{b:02X}" for b in c.encode()) if not c.isascii() else c for c in v
+    ),
 }
 
 
@@ -102,11 +126,33 @@ def test_text_that_only_resembles_a_secret_is_left_alone(secret, monkeypatch):
         assert redact(text) == text
 
 
+def test_a_near_miss_inside_an_encoding_is_left_alone(monkeypatch):
+    redact = _redact('SK-say"hi"-emoji😀-end', monkeypatch)
+    for text in (
+        "SK-say&quoX;hi&quot;-emoji&#128512;-end",  # one entity broken
+        r'SK-say\043hi\042-emoji\ud83d\ude00-end',  # \043 is #, not "
+        r'SK-say\042hi\042-emoji\ud83d\ude01-end',  # the low surrogate is off by one
+        "SK-say%23hi%22-emoji%F0%9F%98%80-end",  # %23 is #, not "
+    ):
+        assert redact(text) == text, text
+    for text in (
+        "SK-say&quot;hi&quot;-emoji&#128512;-end",
+        r'SK-say\042hi\042-emoji\ud83d\ude00-end',
+        "SK-say%22hi%22-emoji%F0%9F%98%80-end",
+    ):
+        assert redact(text) == "<redacted:env:TEST_API_KEY>", text
+
+
 def test_the_matcher_stays_linear_on_hostile_text(monkeypatch):
     import time
 
     redact = _redact("emoji😀-secret-9", monkeypatch)
-    hostile = "\\" * 20000 + "ud83d" + "\\" * 20000 + "u"
-    start = time.perf_counter()
-    redact(hostile)
-    assert time.perf_counter() - start < 2.0
+    def cost(n):  # starts like the secret, so every alternative really runs
+        hostile = ("emoji" + "\\" * 15 + "ud83d" + "\\" * 20 + "&amp;" * 3 + "%F0") * n
+        start = time.perf_counter()
+        redact(hostile)
+        return time.perf_counter() - start
+
+    cost(50)  # warm the pattern
+    small, large = min(cost(500) for _ in range(3)), min(cost(2000) for _ in range(3))
+    assert large < 12 * small + 0.05  # linear is 4x; a blow-up is orders more

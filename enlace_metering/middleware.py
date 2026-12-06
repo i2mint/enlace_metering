@@ -28,7 +28,6 @@ recorded) by adding the policy gate + a proposed-cost estimate hook.
 
 from __future__ import annotations
 
-import html
 import inspect
 import itertools
 import linecache
@@ -161,29 +160,56 @@ _MAX_RUN = 2**ESCAPE_LAYERS  # backslashes one original backslash can become
 
 
 _LOWER_HEX_ESCAPE = re.compile(r"%[0-9A-F]{2}")
-#: What JavaScript's ``encodeURIComponent`` leaves unencoded beyond the characters
-#: ``urllib.parse.quote`` already keeps.
-_JS_URI_SAFE = "!'()*"
 
 
-def _escape_codes(c: str) -> list[str]:
-    """How an escape writes *c* after its backslashes: named (``n``), hex (``x01``,
-    ``u00e9``), octal (``042``) or, outside the Basic Multilingual Plane, as the JSON
-    surrogate pair (``ud83d`` + backslashes + ``ude00``)."""
+def _escape_codes(c: str, *, low: int, top: int) -> list[str]:
+    """How an escape writes *c* after its backslashes (``low`` to ``top`` of them):
+    named (``n``), hex (``x01``, ``u00e9``), octal (``042``, or short ``42`` when no
+    octal digit follows), as the UTF-8 bytes of a non-ASCII character (``xc3xa4``,
+    ``303244``, each byte after its own backslashes), or, outside the Basic
+    Multilingual Plane, as the JSON surrogate pair (``ud83d`` + backslashes +
+    ``ude00``)."""
     code = ord(c)
     codes = [_NAMED_ESCAPES[c]] if c in _NAMED_ESCAPES else []
     if code < 0x100:
         codes.append(f"x(?i:{code:02x})")
+    if code < 0o1000:
         codes.append(f"{code:03o}")
+        if code < 0o100:  # short form: only when no octal digit follows
+            codes.append(f"0{{0,2}}{code:o}(?![0-7])")
     if code < 0x10000:
         codes.append(f"u(?i:{code:04x})")
     else:
         codes.append(f"U(?i:{code:08x})")
         pair = code - 0x10000
-        high, low = 0xD800 + (pair >> 10), 0xDC00 + (pair & 0x3FF)
+        high, lo = 0xD800 + (pair >> 10), 0xDC00 + (pair & 0x3FF)
         # the second escape of the pair is as deeply escaped as the first
-        codes.append(rf"u(?i:{high:04x})\\{{1,{_MAX_RUN}}}u(?i:{low:04x})")
+        codes.append(rf"u(?i:{high:04x})\\{{{low},{top}}}u(?i:{lo:04x})")
+    if code > 0x7F:
+        run = rf"\\{{1,{_MAX_RUN}}}"
+        byte = lambda b: f"(?:x(?i:{b:02x})|{b:03o})"  # noqa: E731
+        codes.append(run.join(byte(b) for b in c.encode()))
     return codes
+
+
+def _outside_backslash_forms(c: str) -> list[str]:
+    """Writings of *c* that use no backslash: percent-encoded (any hex case, per UTF-8
+    byte, whatever set of characters an encoder leaves alone) and HTML entities (named,
+    decimal or hex; the ``&`` of an entity may itself be escaped again)."""
+    code = ord(c)
+    forms = ["".join(f"%(?i:{b:02x})" for b in c.encode())]
+    named = _HTML_NAMED.get(c)
+    refs = [named] if named else []
+    refs += [f"#0*{code}", f"#[xX]0*(?i:{code:x})"]
+    forms.append(rf"&(?:amp;){{0,{_HTML_LAYERS}}}(?:{'|'.join(refs)});")
+    return forms
+
+
+#: The named HTML entities worth recognising (what ``html.escape`` and the common
+#: template engines write).
+_HTML_NAMED = {'"': "quot", "'": "apos", "&": "amp", "<": "lt", ">": "gt"}
+#: How many times an entity's own ``&`` may have been escaped again (``&amp;quot;``).
+_HTML_LAYERS = 2
 
 
 def _atom(backslashes: int, c: str = "") -> str:
@@ -195,8 +221,8 @@ def _atom(backslashes: int, c: str = "") -> str:
     original backslash becomes up to :data:`_MAX_RUN` of them; a character
     other than an ASCII letter or digit may follow up to ``_MAX_RUN - 1`` more
     (each ``repr()`` layer doubles them; JSON escapes ``"`` and, in some
-    serialisers, ``/``), or be written as a named or hex escape (``\n``,
-    ``\x01``, ``\u00e9``).
+    serialisers, ``/``), or be written as an escape (``\n``, ``\x01``,
+    ``\u00e9``, ``\042``), a percent code or an HTML entity.
     """
     k, top = backslashes, backslashes * _MAX_RUN
     if not c:
@@ -204,8 +230,14 @@ def _atom(backslashes: int, c: str = "") -> str:
     if c.isascii() and c.isalnum():
         return (rf"\\{{{k},{top}}}" if k else "") + c
     top += _MAX_RUN - 1
-    codes = "|".join(_escape_codes(c))
-    return rf"(?:\\{{{k},{top}}}{re.escape(c)}|\\{{{k + 1},{top}}}(?:{codes}))"
+    codes = "|".join(_escape_codes(c, low=k + 1, top=top))
+    alternatives = [
+        rf"\\{{{k},{top}}}{re.escape(c)}",
+        rf"\\{{{k + 1},{top}}}(?:{codes})",
+    ]
+    if not k:  # a preceding backslash of the secret would have to be encoded too
+        alternatives += _outside_backslash_forms(c)
+    return "(?:" + "|".join(alternatives) + ")"
 
 
 def escape_tolerant_pattern(secret: str) -> re.Pattern:
@@ -350,21 +382,13 @@ def _register_inflight(pairs: Iterable[tuple[str, str]], delta: int) -> None:
 
 
 def _variants(value: str) -> Iterable[str]:
-    """The forms a provider may quote a secret in: as is, URL-encoded (Python's
-    ``quote`` and JavaScript's ``encodeURIComponent``, which leaves ``!'()*``
-    alone), as the repr of its UTF-8 bytes, HTML-escaped (once or twice), and each
+    """The forms a provider may quote a secret in: as is, URL-encoded, and each
     ``:``-separated part (fal keys are ``id:secret``). Each is matched however it
     was escaped (:func:`escape_tolerant_pattern`)."""
     yield value
-    for encoded in (quote(value, safe=""), quote(value, safe=_JS_URI_SAFE)):
-        yield encoded
-        yield _LOWER_HEX_ESCAPE.sub(lambda m: m.group().lower(), encoded)
-    if not value.isascii():  # an error built from ``resp.content!r``: its repr form
-        yield repr(value.encode())[2:-1]
-    once = html.escape(value)
-    yield once
-    yield once.replace("&#x27;", "&#39;")
-    yield html.escape(once)
+    encoded = quote(value, safe="")
+    yield encoded
+    yield _LOWER_HEX_ESCAPE.sub(lambda m: m.group().lower(), encoded)
     yield from value.split(":")
 
 
