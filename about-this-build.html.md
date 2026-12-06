@@ -2,7 +2,7 @@
 
 # About this build
 
-This documentation was built on **2026-12-06 01:07 UTC** from commit <a href="https://github.com/i2mint/enlace_metering/commit/36ee629dc5dfcbbfdf20b1a242883d5c980abdd9"><code>36ee629</code></a> on branch <code>main</code>, for **enlace_metering 0.0.1** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 01:15 UTC** from commit <a href="https://github.com/i2mint/enlace_metering/commit/65ac412487fec0965f6f41322133ff932230bf5a"><code>65ac412</code></a> on branch <code>main</code>, for **enlace_metering 0.0.1** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -11,7 +11,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                               |
 |---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/i2mint/enlace_metering/commit/36ee629dc5dfcbbfdf20b1a242883d5c980abdd9"><code>36ee629dc5dfcbbfdf20b1a242883d5c980abdd9</code></a> |
+| Commit              | <a href="https://github.com/i2mint/enlace_metering/commit/65ac412487fec0965f6f41322133ff932230bf5a"><code>65ac412487fec0965f6f41322133ff932230bf5a</code></a> |
 | Branch              | <code>main</code>                                                                                                                                             |
 | Tags at this commit | none                                                                                                                                                          |
 | Working tree        | clean                                                                                                                                                         |
@@ -22,9 +22,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                              |
 |--------------|----------------------------------------------------------------------------------------------|
 | Repository   | <code>i2mint/enlace_metering</code>                                                          |
-| Run          | <a href="https://github.com/i2mint/enlace_metering/actions/runs/47591329542">47591329542</a> |
+| Run          | <a href="https://github.com/i2mint/enlace_metering/actions/runs/47591954502">47591954502</a> |
 | Ref          | <code>refs/heads/main</code>                                                                 |
-| Event commit | <code>36ee629dc5dfcbbfdf20b1a242883d5c980abdd9</code> (in the history of the built commit)   |
+| Event commit | <code>65ac412487fec0965f6f41322133ff932230bf5a</code> (in the history of the built commit)   |
 
 ## Tools
 
@@ -55,7 +55,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ```bash
 git clone https://github.com/i2mint/enlace_metering && cd enlace_metering
-git checkout 36ee629dc5dfcbbfdf20b1a242883d5c980abdd9
+git checkout 65ac412487fec0965f6f41322133ff932230bf5a
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
