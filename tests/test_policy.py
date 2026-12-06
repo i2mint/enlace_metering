@@ -73,6 +73,47 @@ def test_per_call_cap_needs_estimate():
     assert cap(_req(proposed=None)).allow is True  # nothing to compare -> allow
 
 
+def test_rolling_window_calls_asks_for_the_trailing_window():
+    cap = P.rolling_window_calls(3, window=timedelta(minutes=10))
+    assert cap(_req(count=2)).allow is True
+    assert cap(_req(count=3)).allow is False
+    req = _req(count=0)
+    cap(req)
+    assert req.ledger.since_seen[-1] == NOW - timedelta(minutes=10)
+
+
+@pytest.mark.parametrize(
+    "kw", [dict(max_calls=-1, window=timedelta(1)), dict(max_calls=1, window=timedelta(0))]
+)
+def test_rolling_window_calls_validates(kw):
+    with pytest.raises(ValueError):
+        P.rolling_window_calls(**kw)
+
+
+def test_rolling_window_calls_with_a_real_ledger_and_a_fake_clock():
+    from enlace_metering import UsageLedger
+
+    ledger = UsageLedger({})
+    cap = P.rolling_window_calls(2, window=timedelta(minutes=10))
+
+    def call(at, principal="u@x.com"):
+        req = P.GateRequest(principal=principal, ledger=ledger, now=at, tool="t")
+        decision = cap(req)
+        if decision.allow:  # the middleware records a row once a call is allowed
+            ledger.record(
+                {"id": f"{at.isoformat()}-{principal}", "principal": principal,
+                 "month": at.strftime("%Y-%m"), "ts": at.isoformat(), "tool": "t"}
+            )
+        return decision.allow
+
+    t0 = NOW
+    assert call(t0) and call(t0 + timedelta(minutes=1))
+    assert not call(t0 + timedelta(minutes=2))  # 2 in the window
+    assert call(t0 + timedelta(minutes=2), principal="other@x.com")  # per principal
+    assert call(t0 + timedelta(minutes=10, seconds=1))  # the first left the window
+    assert not call(t0 + timedelta(minutes=10, seconds=2))
+
+
 def test_call_count_cap():
     cap = P.call_count_cap(3, period="day")
     assert cap(_req(count=2)).allow is True
