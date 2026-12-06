@@ -219,6 +219,37 @@ def call_count_cap(max_calls: int, *, period: str = "day") -> GatePolicy:
     return policy
 
 
+def rolling_window_calls(max_calls: int, *, window: timedelta) -> GatePolicy:
+    """Deny once the principal has made ``max_calls`` calls in the trailing ``window``.
+
+    The sliding-window cousin of :func:`call_count_cap` (N checks per 10 minutes
+    rather than per calendar day), and the call-count cousin of
+    :func:`rolling_window_cap`. It counts the principal's ledger rows, so it holds
+    across processes that share the ledger, needs no cost model, and suits free
+    tools: pair it with ``metered_tools`` or ``is_free_call`` as needed. The call
+    being gated is not yet in the ledger, so ``max_calls`` calls are allowed and
+    the next is refused until the oldest leaves the window.
+    """
+    if max_calls < 0:
+        raise ValueError("max_calls must be >= 0")
+    if window <= timedelta(0):
+        raise ValueError("window must be positive")
+
+    def policy(request: GateRequest) -> Decision:
+        count = request.ledger.count_since(request.principal, request.now - window)
+        if count >= max_calls:
+            return Decision(
+                False,
+                f"rolling-window call cap of {max_calls} / {window} reached "
+                f"({count} in the last {window})",
+            )
+        return Decision(
+            True, f"{max_calls - count} of {max_calls} calls left in this {window} window"
+        )
+
+    return policy
+
+
 def balance_gate(get_balance: Callable[[str], float]) -> GatePolicy:
     """Deny when a principal's prepaid balance can't cover the call.
 
@@ -292,6 +323,7 @@ __all__ = [
     "rolling_window_cap",
     "per_call_cap",
     "call_count_cap",
+    "rolling_window_calls",
     "balance_gate",
     "per_principal",
     "require_all",
