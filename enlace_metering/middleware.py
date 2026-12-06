@@ -162,14 +162,54 @@ _MAX_RUN = 2**ESCAPE_LAYERS  # backslashes one original backslash can become
 _LOWER_HEX_ESCAPE = re.compile(r"%[0-9A-F]{2}")
 
 
-def _escape_codes(c: str) -> list[str]:
-    """How an escape writes *c* after its backslashes: named (``n``) or hex."""
+def _escape_codes(c: str, *, low: int, top: int) -> list[str]:
+    """How an escape writes *c* after its backslashes (``low`` to ``top`` of them):
+    named (``n``), hex (``x01``, ``u00e9``), octal (``042``, or short ``42`` when no
+    octal digit follows), as the UTF-8 bytes of a non-ASCII character (``xc3xa4``,
+    ``303244``, each byte after its own backslashes), or, outside the Basic
+    Multilingual Plane, as the JSON surrogate pair (``ud83d`` + backslashes +
+    ``ude00``)."""
     code = ord(c)
     codes = [_NAMED_ESCAPES[c]] if c in _NAMED_ESCAPES else []
     if code < 0x100:
         codes.append(f"x(?i:{code:02x})")
-    codes.append(f"u(?i:{code:04x})" if code < 0x10000 else f"U(?i:{code:08x})")
+    if code < 0o1000:
+        codes.append(f"{code:03o}")
+        if code < 0o100:  # short form: only when no octal digit follows
+            codes.append(f"0{{0,2}}{code:o}(?![0-7])")
+    if code < 0x10000:
+        codes.append(f"u(?i:{code:04x})")
+    else:
+        codes.append(f"U(?i:{code:08x})")
+        pair = code - 0x10000
+        high, lo = 0xD800 + (pair >> 10), 0xDC00 + (pair & 0x3FF)
+        # the second escape of the pair is as deeply escaped as the first
+        codes.append(rf"u(?i:{high:04x})\\{{{low},{top}}}u(?i:{lo:04x})")
+    if code > 0x7F:
+        run = rf"\\{{1,{_MAX_RUN}}}"
+        byte = lambda b: f"(?:x(?i:{b:02x})|{b:03o})"  # noqa: E731
+        codes.append(run.join(byte(b) for b in c.encode()))
     return codes
+
+
+def _outside_backslash_forms(c: str) -> list[str]:
+    """Writings of *c* that use no backslash: percent-encoded (any hex case, per UTF-8
+    byte, whatever set of characters an encoder leaves alone) and HTML entities (named,
+    decimal or hex; the ``&`` of an entity may itself be escaped again)."""
+    code = ord(c)
+    forms = ["".join(f"%(?i:{b:02x})" for b in c.encode())]
+    named = _HTML_NAMED.get(c)
+    refs = [named] if named else []
+    refs += [f"#0*{code}", f"#[xX]0*(?i:{code:x})"]
+    forms.append(rf"&(?:amp;){{0,{_HTML_LAYERS}}}(?:{'|'.join(refs)});")
+    return forms
+
+
+#: The named HTML entities worth recognising (what ``html.escape`` and the common
+#: template engines write).
+_HTML_NAMED = {'"': "quot", "'": "apos", "&": "amp", "<": "lt", ">": "gt"}
+#: How many times an entity's own ``&`` may have been escaped again (``&amp;quot;``).
+_HTML_LAYERS = 2
 
 
 def _atom(backslashes: int, c: str = "") -> str:
@@ -181,8 +221,8 @@ def _atom(backslashes: int, c: str = "") -> str:
     original backslash becomes up to :data:`_MAX_RUN` of them; a character
     other than an ASCII letter or digit may follow up to ``_MAX_RUN - 1`` more
     (each ``repr()`` layer doubles them; JSON escapes ``"`` and, in some
-    serialisers, ``/``), or be written as a named or hex escape (``\n``,
-    ``\x01``, ``\u00e9``).
+    serialisers, ``/``), or be written as an escape (``\n``, ``\x01``,
+    ``\u00e9``, ``\042``), a percent code or an HTML entity.
     """
     k, top = backslashes, backslashes * _MAX_RUN
     if not c:
@@ -190,8 +230,14 @@ def _atom(backslashes: int, c: str = "") -> str:
     if c.isascii() and c.isalnum():
         return (rf"\\{{{k},{top}}}" if k else "") + c
     top += _MAX_RUN - 1
-    codes = "|".join(_escape_codes(c))
-    return rf"(?:\\{{{k},{top}}}{re.escape(c)}|\\{{{k + 1},{top}}}(?:{codes}))"
+    codes = "|".join(_escape_codes(c, low=k + 1, top=top))
+    alternatives = [
+        rf"\\{{{k},{top}}}{re.escape(c)}",
+        rf"\\{{{k + 1},{top}}}(?:{codes})",
+    ]
+    if not k:  # a preceding backslash of the secret would have to be encoded too
+        alternatives += _outside_backslash_forms(c)
+    return "(?:" + "|".join(alternatives) + ")"
 
 
 def escape_tolerant_pattern(secret: str) -> re.Pattern:
@@ -203,9 +249,12 @@ def escape_tolerant_pattern(secret: str) -> re.Pattern:
     layer by layer always misses the next one, so this matches every layer at
     once. Every backslash run is bounded and owned by one atom (:func:`_atom`),
     so the match cannot backtrack super-linearly however many backslashes the
-    text holds. Not matched: a character outside the Basic Multilingual Plane
-    written as a JSON surrogate pair, and a backslash of the secret written as a
-    hex code (``\x5c``), which neither ``repr()`` nor JSON produces.
+    text holds. A character may be written as a named, hex, octal or unicode
+    escape (also octal, or the UTF-8 bytes of a non-ASCII character), or (outside
+    the Basic Multilingual Plane) as a JSON surrogate pair; any non-alphanumeric
+    character may also be percent-encoded or an HTML entity (also escaped again).
+    Letters and digits are matched only as themselves. Not matched: a backslash of the secret written as a hex code (``\x5c``),
+    which neither ``repr()`` nor JSON produces.
 
     >>> p = escape_tolerant_pattern('pa"ss/wd')
     >>> [bool(p.search(t)) for t in ('pa"ss/wd', r'"pa\"ss\/wd"', r"'pa\\\"ss/wd'")]
