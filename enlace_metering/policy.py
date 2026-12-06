@@ -31,9 +31,20 @@ class UsageQuery(Protocol):
 
     :class:`~enlace_metering.ledger.UsageLedger` implements this; a test can pass any
     object with these two methods. ``since`` is timezone-aware UTC.
+
+    ``lower_bound_at_proposed`` asks ``spend_since`` to count rows flagged
+    ``cost_is_lower_bound`` at their call's ``proposed_cost_usd`` instead of their
+    recorded figure. Policies pass it **only when opted in**, so a query object that
+    predates the option (two positional arguments) keeps working.
     """
 
-    def spend_since(self, principal: str, since: datetime) -> float: ...
+    def spend_since(
+        self,
+        principal: str,
+        since: datetime,
+        *,
+        lower_bound_at_proposed: bool = False,
+    ) -> float: ...
 
     def count_since(self, principal: str, since: datetime) -> int: ...
 
@@ -77,6 +88,16 @@ class GateRequest:
 GatePolicy = Callable[[GateRequest], Decision]
 
 
+def _spent(request: "GateRequest", since: datetime, lower_bound_at_proposed: bool) -> float:
+    """The principal's spend since ``since``; the extra keyword goes to the ledger only
+    when the policy opted in (so a plain two-argument ``UsageQuery`` still works)."""
+    if lower_bound_at_proposed:
+        return request.ledger.spend_since(
+            request.principal, since, lower_bound_at_proposed=True
+        )
+    return request.ledger.spend_since(request.principal, since)
+
+
 _PERIODS = ("hour", "day", "week", "month")
 
 
@@ -108,7 +129,12 @@ def unlimited() -> GatePolicy:
     return policy
 
 
-def credit_cap(usd_per_period: float, *, period: str = "month") -> GatePolicy:
+def credit_cap(
+    usd_per_period: float,
+    *,
+    period: str = "month",
+    lower_bound_at_proposed: bool = False,
+) -> GatePolicy:
     """Deny once spend in the current calendar ``period`` reaches ``usd_per_period``.
 
     The prepaid-credit / metered-cap formula: a principal gets ``usd_per_period`` of
@@ -116,13 +142,19 @@ def credit_cap(usd_per_period: float, *, period: str = "month") -> GatePolicy:
     host supplies ``proposed_cost_usd`` the check is forward-looking (deny a call that
     *would* cross the cap); otherwise it denies the next call once already at/over the
     cap ("you've hit your limit").
+
+    ``lower_bound_at_proposed=True`` counts rows the meter flagged
+    ``cost_is_lower_bound`` (an errored or unmetered call, recorded at about 0) at
+    their call's ``proposed_cost_usd``, so the cap does not under-count them. Off by
+    default: the sum is unchanged.
     """
+
     if usd_per_period < 0:
         raise ValueError("usd_per_period must be >= 0")
 
     def policy(request: GateRequest) -> Decision:
         since = _period_start(request.now, period)
-        spent = request.ledger.spend_since(request.principal, since)
+        spent = _spent(request, since, lower_bound_at_proposed)
         proposed = request.proposed_cost_usd or 0.0
         remaining = max(0.0, usd_per_period - spent)
         # Deny when the budget is exhausted (spent at/over the cap — the "you've hit
@@ -143,18 +175,29 @@ def credit_cap(usd_per_period: float, *, period: str = "month") -> GatePolicy:
     return policy
 
 
-def rolling_window_cap(usd: float, *, window: timedelta) -> GatePolicy:
+def rolling_window_cap(
+    usd: float,
+    *,
+    window: timedelta,
+    lower_bound_at_proposed: bool = False,
+) -> GatePolicy:
     """Deny once spend in the trailing ``window`` reaches ``usd``.
 
     A sliding window (e.g. ``$5`` per rolling 24h) rather than a calendar reset —
     smoother rate control. Forward-looking when ``proposed_cost_usd`` is given.
+
+    ``lower_bound_at_proposed=True`` counts rows the meter flagged
+    ``cost_is_lower_bound`` (an errored or unmetered call, recorded at about 0) at
+    their call's ``proposed_cost_usd``, so the cap does not under-count them. Off by
+    default: the sum is unchanged.
     """
+
     if usd < 0:
         raise ValueError("usd must be >= 0")
 
     def policy(request: GateRequest) -> Decision:
         since = request.now - window
-        spent = request.ledger.spend_since(request.principal, since)
+        spent = _spent(request, since, lower_bound_at_proposed)
         proposed = request.proposed_cost_usd or 0.0
         remaining = max(0.0, usd - spent)
         if spent >= usd or spent + proposed > usd:

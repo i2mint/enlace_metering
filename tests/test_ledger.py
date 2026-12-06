@@ -134,3 +134,32 @@ def test_spend_since_ignores_non_finite_and_bool_costs():
         )
     spent = led.spend_since("o@x.com", now.replace(day=1, hour=0, minute=0))
     assert math.isfinite(spent) and spent == 1.5
+
+
+def _lb_entry(eid, *, cost, proposed, lower_bound=True):
+    e = _entry("o@x.com", eid, cost=cost)
+    e["proposed_cost_usd"] = proposed
+    if lower_bound:
+        e["cost_is_lower_bound"] = True
+    return e
+
+
+def test_lower_bound_rows_count_at_proposed_only_when_opted_in():
+    led = UsageLedger({})
+    since = NOW - timedelta(hours=1)
+    led.record(_lb_entry("a", cost=0.0, proposed=2.0))  # error row: recorded at 0
+    led.record(_lb_entry("b", cost=None, proposed=1.5))  # unmetered: no cost at all
+    led.record(_lb_entry("c", cost=3.0, proposed=1.0))  # known cost above the estimate
+    led.record(_lb_entry("d", cost=0.5, proposed=None))  # no estimate: unchanged
+    led.record(_lb_entry("e", cost=0.25, proposed=9.0, lower_bound=False))  # exact row
+    assert led.spend_since("o@x.com", since) == pytest.approx(3.75)  # default
+    got = led.spend_since("o@x.com", since, lower_bound_at_proposed=True)
+    assert got == pytest.approx(2.0 + 1.5 + 3.0 + 0.5 + 0.25)
+
+
+def test_lower_bound_ignores_a_non_finite_or_bool_proposed():
+    led = UsageLedger({})
+    led.record(_lb_entry("a", cost=1.0, proposed=float("nan")))
+    led.record(_lb_entry("b", cost=1.0, proposed=True))
+    got = led.spend_since("o@x.com", NOW - timedelta(hours=1), lower_bound_at_proposed=True)
+    assert got == pytest.approx(2.0)

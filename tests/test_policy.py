@@ -162,3 +162,41 @@ def test_period_start_boundaries():
 
 def test_decision_is_truthy():
     assert bool(P.Decision(True)) is True and bool(P.Decision(False)) is False
+
+
+class _LowerBoundUsage:
+    """A UsageQuery that honours ``lower_bound_at_proposed`` with preset sums."""
+
+    def __init__(self, plain, at_proposed):
+        self.plain, self.at_proposed = plain, at_proposed
+
+    def spend_since(self, principal, since, *, lower_bound_at_proposed=False):
+        return self.at_proposed if lower_bound_at_proposed else self.plain
+
+    def count_since(self, principal, since):
+        return 0
+
+
+def _lb_req(ledger):
+    return P.GateRequest(principal="u@x.com", ledger=ledger, now=NOW)
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda **kw: P.credit_cap(10.0, **kw),
+        lambda **kw: P.rolling_window_cap(10.0, window=timedelta(days=1), **kw),
+    ],
+)
+def test_lower_bound_option_is_opt_in_and_changes_the_verdict(make):
+    usage = _LowerBoundUsage(plain=4.0, at_proposed=12.0)
+    assert make()(_lb_req(usage)).allow is True  # default: unchanged
+    assert make(lower_bound_at_proposed=True)(_lb_req(usage)).allow is False
+
+
+def test_a_two_argument_usage_query_still_works_by_default():
+    # FakeUsage.spend_since has no lower_bound_at_proposed keyword: only opting in needs it.
+    req = _req(spend=4.0)
+    assert P.credit_cap(10.0)(req).allow is True
+    with pytest.raises(TypeError):
+        P.credit_cap(10.0, lower_bound_at_proposed=True)(req)

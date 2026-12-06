@@ -56,6 +56,15 @@ def _as_utc(dt: datetime) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
+def _money(value) -> Optional[float]:
+    """*value* as a finite float amount, else ``None``. A NaN or inf row would poison
+    the sum, and every cap compares against it (``nan >= cap`` is False forever); a
+    bool is not money."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value) if math.isfinite(value) else None
+    return None
+
+
 def _entry_ts(entry: dict) -> Optional[datetime]:
     """Parse an entry's ISO ``ts`` to an aware datetime, or ``None`` if absent/bad.
 
@@ -109,23 +118,34 @@ class UsageLedger:
                     continue
             yield self.store[key]
 
-    def spend_since(self, principal: str, since: datetime) -> float:
-        """Total ``cost_usd`` across the principal's entries at/after ``since``."""
+    def spend_since(
+        self,
+        principal: str,
+        since: datetime,
+        *,
+        lower_bound_at_proposed: bool = False,
+    ) -> float:
+        """Total ``cost_usd`` across the principal's entries at/after ``since``.
+
+        A row flagged ``cost_is_lower_bound`` (an errored or unmetered call whose real
+        cost is unknown) counts at its recorded ``cost_usd`` (often 0.0 or ``None``),
+        so a cap under-counts it. With ``lower_bound_at_proposed=True`` such a row
+        counts at ``max(recorded cost, proposed_cost_usd)`` when the call carried a
+        finite ``proposed_cost_usd`` estimate. The default leaves the sum unchanged.
+        """
         since = _as_utc(since)
         since_month = since.strftime("%Y-%m")
         total = 0.0
         for entry in self._entries_for(principal, since_month=since_month):
             ts = _entry_ts(entry)
             if ts is None or ts >= since:
-                cost = entry.get("cost_usd")
-                # A NaN or inf row would poison the sum, and every cap compares
-                # against it (``nan >= cap`` is False forever); a bool is not money.
-                if (
-                    isinstance(cost, (int, float))
-                    and not isinstance(cost, bool)
-                    and math.isfinite(cost)
-                ):
-                    total += float(cost)
+                cost = _money(entry.get("cost_usd"))
+                if lower_bound_at_proposed and entry.get("cost_is_lower_bound") is True:
+                    proposed = _money(entry.get("proposed_cost_usd"))
+                    if proposed is not None:
+                        cost = proposed if cost is None else max(cost, proposed)
+                if cost is not None:
+                    total += cost
         return total
 
     def count_since(self, principal: str, since: datetime) -> int:
