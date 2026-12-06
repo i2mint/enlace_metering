@@ -250,8 +250,10 @@ def escape_tolerant_pattern(secret: str) -> re.Pattern:
     once. Every backslash run is bounded and owned by one atom (:func:`_atom`),
     so the match cannot backtrack super-linearly however many backslashes the
     text holds. A character may be written as a named, hex, octal or unicode
-    escape, or (outside the Basic Multilingual Plane) as a JSON surrogate pair.
-    Not matched: a backslash of the secret written as a hex code (``\x5c``),
+    escape (also octal, or the UTF-8 bytes of a non-ASCII character), or (outside
+    the Basic Multilingual Plane) as a JSON surrogate pair; any non-alphanumeric
+    character may also be percent-encoded or an HTML entity (also escaped again).
+    Letters and digits are matched only as themselves. Not matched: a backslash of the secret written as a hex code (``\x5c``),
     which neither ``repr()`` nor JSON produces.
 
     >>> p = escape_tolerant_pattern('pa"ss/wd')
