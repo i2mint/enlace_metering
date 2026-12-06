@@ -44,7 +44,7 @@ The gate runs **before** the ledger sees the event — enforcement is a distinct
 All are constructors returning a `GatePolicy`; compose with `require_all` / `per_principal`.
 
 - `unlimited()` — always allow (record only).
-- `credit_cap(usd_per_period, period="month")` — prepaid/metered cap per calendar period (resets on the boundary).
+- `credit_cap(usd_per_period, period="month")` — prepaid/metered cap per calendar period (resets on the boundary). `lower_bound_at_proposed=True` (here and on `rolling_window_cap`) counts rows flagged `cost_is_lower_bound` at their call’s `proposed_cost_usd` instead of the recorded ~0, so errored or unmetered calls are not under-counted; off by default.
 - `rolling_window_cap(usd, window=timedelta(days=1))` — sliding-window cap (rate control).
 - `per_call_cap(usd)` — reject a single call whose *estimated* cost exceeds `usd`.
 - `call_count_cap(n, period="day")` — count-based quota (no cost model needed).

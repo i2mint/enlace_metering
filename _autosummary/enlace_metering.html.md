@@ -58,9 +58,15 @@ Number of the principal’s entries at/after `since`.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### spend_since(principal, since)
+#### spend_since(principal, since, , lower_bound_at_proposed=False)
 
 Total `cost_usd` across the principal’s entries at/after `since`.
+
+A row flagged `cost_is_lower_bound` (an errored or unmetered call whose real
+cost is unknown) counts at its recorded `cost_usd` (often 0.0 or `None`),
+so a cap under-counts it. With `lower_bound_at_proposed=True` such a row
+counts at `max(recorded cost, proposed_cost_usd)` when the call carried a
+finite `proposed_cost_usd` estimate. The default leaves the sum unchanged.
 
 * **Return type:**
   [`float`](https://docs.python.org/3/builtins/functions.html#float)
@@ -73,6 +79,11 @@ The read side a policy needs: a principal’s spend / call-count since a time.
 
 [`UsageLedger`](enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger) implements this; a test can pass any
 object with these two methods. `since` is timezone-aware UTC.
+
+`lower_bound_at_proposed` asks `spend_since` to count rows flagged
+`cost_is_lower_bound` at their call’s `proposed_cost_usd` instead of their
+recorded figure. Policies pass it **only when opted in**, so a query object that
+predates the option (two positional arguments) keeps working.
 
 ### enlace_metering.balance_gate(get_balance)
 
@@ -95,7 +106,7 @@ A count-based quota (no cost model needed) — useful for free/rate-limited tool
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
-### enlace_metering.credit_cap(usd_per_period, , period='month')
+### enlace_metering.credit_cap(usd_per_period, , period='month', lower_bound_at_proposed=False)
 
 Deny once spend in the current calendar `period` reaches `usd_per_period`.
 
@@ -104,6 +115,11 @@ spend per calendar period (default monthly), resetting on the boundary. When the
 host supplies `proposed_cost_usd` the check is forward-looking (deny a call that
 *would* cross the cap); otherwise it denies the next call once already at/over the
 cap (“you’ve hit your limit”).
+
+`lower_bound_at_proposed=True` counts rows the meter flagged
+`cost_is_lower_bound` (an errored or unmetered call, recorded at about 0) at
+their call’s `proposed_cost_usd`, so the cap does not under-count them. Off by
+default: the sum is unchanged.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
@@ -155,12 +171,17 @@ the next is refused until the oldest leaves the window.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
-### enlace_metering.rolling_window_cap(usd, , window)
+### enlace_metering.rolling_window_cap(usd, , window, lower_bound_at_proposed=False)
 
 Deny once spend in the trailing `window` reaches `usd`.
 
 A sliding window (e.g. `$5` per rolling 24h) rather than a calendar reset —
 smoother rate control. Forward-looking when `proposed_cost_usd` is given.
+
+`lower_bound_at_proposed=True` counts rows the meter flagged
+`cost_is_lower_bound` (an errored or unmetered call, recorded at about 0) at
+their call’s `proposed_cost_usd`, so the cap does not under-count them. Off by
+default: the sum is unchanged.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]

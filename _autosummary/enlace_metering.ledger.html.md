@@ -44,9 +44,15 @@ Number of the principal’s entries at/after `since`.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### spend_since(principal, since)
+#### spend_since(principal, since, , lower_bound_at_proposed=False)
 
 Total `cost_usd` across the principal’s entries at/after `since`.
+
+A row flagged `cost_is_lower_bound` (an errored or unmetered call whose real
+cost is unknown) counts at its recorded `cost_usd` (often 0.0 or `None`),
+so a cap under-counts it. With `lower_bound_at_proposed=True` such a row
+counts at `max(recorded cost, proposed_cost_usd)` when the call carried a
+finite `proposed_cost_usd` estimate. The default leaves the sum unchanged.
 
 * **Return type:**
   [`float`](https://docs.python.org/3/builtins/functions.html#float)

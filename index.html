@@ -379,7 +379,7 @@
 <p>All are constructors returning a <code class="docutils literal notranslate"><span class="pre">GatePolicy</span></code>; compose with <code class="docutils literal notranslate"><span class="pre">require_all</span></code> / <code class="docutils literal notranslate"><span class="pre">per_principal</span></code>.</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">unlimited()</span></code> — always allow (record only).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">credit_cap(usd_per_period,</span> <span class="pre">period=&quot;month&quot;)</span></code> — prepaid/metered cap per calendar period (resets on the boundary).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">credit_cap(usd_per_period,</span> <span class="pre">period=&quot;month&quot;)</span></code> — prepaid/metered cap per calendar period (resets on the boundary). <code class="docutils literal notranslate"><span class="pre">lower_bound_at_proposed=True</span></code> (here and on <code class="docutils literal notranslate"><span class="pre">rolling_window_cap</span></code>) counts rows flagged <code class="docutils literal notranslate"><span class="pre">cost_is_lower_bound</span></code> at their call’s <code class="docutils literal notranslate"><span class="pre">proposed_cost_usd</span></code> instead of the recorded ~0, so errored or unmetered calls are not under-counted; off by default.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">rolling_window_cap(usd,</span> <span class="pre">window=timedelta(days=1))</span></code> — sliding-window cap (rate control).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">per_call_cap(usd)</span></code> — reject a single call whose <em>estimated</em> cost exceeds <code class="docutils literal notranslate"><span class="pre">usd</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">call_count_cap(n,</span> <span class="pre">period=&quot;day&quot;)</span></code> — count-based quota (no cost model needed).</p></li>
@@ -445,7 +445,7 @@ connector — the open-closed shape the enlace family favors.</p>
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 01:19 UTC from <a href="https://github.com/i2mint/enlace_metering/commit/992592674614f7a3443e7990ebc3a4006af7c47e">9925926</a> (main) · enlace_metering 0.0.1 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 06:59 UTC from <a href="https://github.com/i2mint/enlace_metering/commit/5942701805cc438cfefc8ada823bd2d0e7dce87f">5942701</a> (main) · enlace_metering 0.0.1 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               

@@ -1,4 +1,4 @@
-> built 2026-12-06 01:19 UTC from 9925926 (main) · enlace_metering 0.0.1. Details: build_info.json
+> built 2026-12-06 06:59 UTC from 5942701 (main) · enlace_metering 0.0.1. Details: build_info.json
 
 # index.html.md
 
@@ -48,7 +48,7 @@ The gate runs **before** the ledger sees the event — enforcement is a distinct
 All are constructors returning a `GatePolicy`; compose with `require_all` / `per_principal`.
 
 - `unlimited()` — always allow (record only).
-- `credit_cap(usd_per_period, period="month")` — prepaid/metered cap per calendar period (resets on the boundary).
+- `credit_cap(usd_per_period, period="month")` — prepaid/metered cap per calendar period (resets on the boundary). `lower_bound_at_proposed=True` (here and on `rolling_window_cap`) counts rows flagged `cost_is_lower_bound` at their call’s `proposed_cost_usd` instead of the recorded ~0, so errored or unmetered calls are not under-counted; off by default.
 - `rolling_window_cap(usd, window=timedelta(days=1))` — sliding-window cap (rate control).
 - `per_call_cap(usd)` — reject a single call whose *estimated* cost exceeds `usd`.
 - `call_count_cap(n, period="day")` — count-based quota (no cost model needed).
@@ -175,9 +175,15 @@ Number of the principal’s entries at/after `since`.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### spend_since(principal, since)
+#### spend_since(principal, since, , lower_bound_at_proposed=False)
 
 Total `cost_usd` across the principal’s entries at/after `since`.
+
+A row flagged `cost_is_lower_bound` (an errored or unmetered call whose real
+cost is unknown) counts at its recorded `cost_usd` (often 0.0 or `None`),
+so a cap under-counts it. With `lower_bound_at_proposed=True` such a row
+counts at `max(recorded cost, proposed_cost_usd)` when the call carried a
+finite `proposed_cost_usd` estimate. The default leaves the sum unchanged.
 
 * **Return type:**
   [`float`](https://docs.python.org/3/builtins/functions.html#float)
@@ -190,6 +196,11 @@ The read side a policy needs: a principal’s spend / call-count since a time.
 
 [`UsageLedger`](_autosummary/enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger) implements this; a test can pass any
 object with these two methods. `since` is timezone-aware UTC.
+
+`lower_bound_at_proposed` asks `spend_since` to count rows flagged
+`cost_is_lower_bound` at their call’s `proposed_cost_usd` instead of their
+recorded figure. Policies pass it **only when opted in**, so a query object that
+predates the option (two positional arguments) keeps working.
 
 ### enlace_metering.balance_gate(get_balance)
 
@@ -212,7 +223,7 @@ A count-based quota (no cost model needed) — useful for free/rate-limited tool
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
-### enlace_metering.credit_cap(usd_per_period, , period='month')
+### enlace_metering.credit_cap(usd_per_period, , period='month', lower_bound_at_proposed=False)
 
 Deny once spend in the current calendar `period` reaches `usd_per_period`.
 
@@ -221,6 +232,11 @@ spend per calendar period (default monthly), resetting on the boundary. When the
 host supplies `proposed_cost_usd` the check is forward-looking (deny a call that
 *would* cross the cap); otherwise it denies the next call once already at/over the
 cap (“you’ve hit your limit”).
+
+`lower_bound_at_proposed=True` counts rows the meter flagged
+`cost_is_lower_bound` (an errored or unmetered call, recorded at about 0) at
+their call’s `proposed_cost_usd`, so the cap does not under-count them. Off by
+default: the sum is unchanged.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
@@ -272,12 +288,17 @@ the next is refused until the oldest leaves the window.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
-### enlace_metering.rolling_window_cap(usd, , window)
+### enlace_metering.rolling_window_cap(usd, , window, lower_bound_at_proposed=False)
 
 Deny once spend in the trailing `window` reaches `usd`.
 
 A sliding window (e.g. `$5` per rolling 24h) rather than a calendar reset —
 smoother rate control. Forward-looking when `proposed_cost_usd` is given.
+
+`lower_bound_at_proposed=True` counts rows the meter flagged
+`cost_is_lower_bound` (an errored or unmetered call, recorded at about 0) at
+their call’s `proposed_cost_usd`, so the cap does not under-count them. Off by
+default: the sum is unchanged.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
@@ -366,9 +387,15 @@ Number of the principal’s entries at/after `since`.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### spend_since(principal, since)
+#### spend_since(principal, since, , lower_bound_at_proposed=False)
 
 Total `cost_usd` across the principal’s entries at/after `since`.
+
+A row flagged `cost_is_lower_bound` (an errored or unmetered call whose real
+cost is unknown) counts at its recorded `cost_usd` (often 0.0 or `None`),
+so a cap under-counts it. With `lower_bound_at_proposed=True` such a row
+counts at `max(recorded cost, proposed_cost_usd)` when the call carried a
+finite `proposed_cost_usd` estimate. The default leaves the sum unchanged.
 
 * **Return type:**
   [`float`](https://docs.python.org/3/builtins/functions.html#float)
@@ -427,16 +454,16 @@ tiered plans (e.g. the owner unlimited, everyone else a monthly cap).
 
 ### Functions
 
-| [`unlimited`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.unlimited)()                                 | Always allow — the meter still records, but nothing is gated (e.g. the owner).   |
-|----------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
-| [`credit_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.credit_cap)(usd_per_period, \*[, period])    | Deny once spend in the current calendar `period` reaches `usd_per_period`.       |
-| [`rolling_window_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.rolling_window_cap)(usd, \*, window)         | Deny once spend in the trailing `window` reaches `usd`.                          |
-| [`per_call_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_call_cap)(usd)                           | Deny a single call whose *estimated* cost exceeds `usd`.                         |
-| [`call_count_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.call_count_cap)(max_calls, \*[, period])     | Deny once the principal has made `max_calls` in the current calendar `period`.   |
-| [`rolling_window_calls`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.rolling_window_calls)(max_calls, \*, window) | Deny once the principal has made `max_calls` calls in the trailing `window`.     |
-| [`balance_gate`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.balance_gate)(get_balance)                   | Deny when a principal's prepaid balance can't cover the call.                    |
-| [`per_principal`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_principal)(policies, \*[, default])      | Route to a per-principal policy (tiered plans): `{email: policy, ...}`.          |
-| [`require_all`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.require_all)(\*policies)                     | Allow only if every policy allows; first denial wins (AND / most-restrictive).   |
+| [`unlimited`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.unlimited)()                                   | Always allow — the meter still records, but nothing is gated (e.g. the owner).   |
+|------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
+| [`credit_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.credit_cap)(usd_per_period, \*[, period, ...]) | Deny once spend in the current calendar `period` reaches `usd_per_period`.       |
+| [`rolling_window_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.rolling_window_cap)(usd, \*, window[, ...])    | Deny once spend in the trailing `window` reaches `usd`.                          |
+| [`per_call_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_call_cap)(usd)                             | Deny a single call whose *estimated* cost exceeds `usd`.                         |
+| [`call_count_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.call_count_cap)(max_calls, \*[, period])       | Deny once the principal has made `max_calls` in the current calendar `period`.   |
+| [`rolling_window_calls`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.rolling_window_calls)(max_calls, \*, window)   | Deny once the principal has made `max_calls` calls in the trailing `window`.     |
+| [`balance_gate`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.balance_gate)(get_balance)                     | Deny when a principal's prepaid balance can't cover the call.                    |
+| [`per_principal`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_principal)(policies, \*[, default])        | Route to a per-principal policy (tiered plans): `{email: policy, ...}`.          |
+| [`require_all`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.require_all)(\*policies)                       | Allow only if every policy allows; first denial wins (AND / most-restrictive).   |
 
 ### Classes
 
@@ -485,6 +512,11 @@ The read side a policy needs: a principal’s spend / call-count since a time.
 [`UsageLedger`](_autosummary/enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger) implements this; a test can pass any
 object with these two methods. `since` is timezone-aware UTC.
 
+`lower_bound_at_proposed` asks `spend_since` to count rows flagged
+`cost_is_lower_bound` at their call’s `proposed_cost_usd` instead of their
+recorded figure. Policies pass it **only when opted in**, so a query object that
+predates the option (two positional arguments) keeps working.
+
 ### enlace_metering.policy.balance_gate(get_balance)
 
 Deny when a principal’s prepaid balance can’t cover the call.
@@ -506,7 +538,7 @@ A count-based quota (no cost model needed) — useful for free/rate-limited tool
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
-### enlace_metering.policy.credit_cap(usd_per_period, , period='month')
+### enlace_metering.policy.credit_cap(usd_per_period, , period='month', lower_bound_at_proposed=False)
 
 Deny once spend in the current calendar `period` reaches `usd_per_period`.
 
@@ -515,6 +547,11 @@ spend per calendar period (default monthly), resetting on the boundary. When the
 host supplies `proposed_cost_usd` the check is forward-looking (deny a call that
 *would* cross the cap); otherwise it denies the next call once already at/over the
 cap (“you’ve hit your limit”).
+
+`lower_bound_at_proposed=True` counts rows the meter flagged
+`cost_is_lower_bound` (an errored or unmetered call, recorded at about 0) at
+their call’s `proposed_cost_usd`, so the cap does not under-count them. Off by
+default: the sum is unchanged.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
@@ -566,12 +603,17 @@ the next is refused until the oldest leaves the window.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
-### enlace_metering.policy.rolling_window_cap(usd, , window)
+### enlace_metering.policy.rolling_window_cap(usd, , window, lower_bound_at_proposed=False)
 
 Deny once spend in the trailing `window` reaches `usd`.
 
 A sliding window (e.g. `$5` per rolling 24h) rather than a calendar reset —
 smoother rate control. Forward-looking when `proposed_cost_usd` is given.
+
+`lower_bound_at_proposed=True` counts rows the meter flagged
+`cost_is_lower_bound` (an errored or unmetered call, recorded at about 0) at
+their call’s `proposed_cost_usd`, so the cap does not under-count them. Off by
+default: the sum is unchanged.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
@@ -590,7 +632,7 @@ Always allow — the meter still records, but nothing is gated (e.g. the owner).
 
 # About this build
 
-This documentation was built on **2026-12-06 01:19 UTC** from commit <a href="https://github.com/i2mint/enlace_metering/commit/992592674614f7a3443e7990ebc3a4006af7c47e"><code>9925926</code></a> on branch <code>main</code>, for **enlace_metering 0.0.1** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 06:59 UTC** from commit <a href="https://github.com/i2mint/enlace_metering/commit/5942701805cc438cfefc8ada823bd2d0e7dce87f"><code>5942701</code></a> on branch <code>main</code>, for **enlace_metering 0.0.1** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -599,7 +641,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                               |
 |---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/i2mint/enlace_metering/commit/992592674614f7a3443e7990ebc3a4006af7c47e"><code>992592674614f7a3443e7990ebc3a4006af7c47e</code></a> |
+| Commit              | <a href="https://github.com/i2mint/enlace_metering/commit/5942701805cc438cfefc8ada823bd2d0e7dce87f"><code>5942701805cc438cfefc8ada823bd2d0e7dce87f</code></a> |
 | Branch              | <code>main</code>                                                                                                                                             |
 | Tags at this commit | none                                                                                                                                                          |
 | Working tree        | clean                                                                                                                                                         |
@@ -610,9 +652,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                              |
 |--------------|----------------------------------------------------------------------------------------------|
 | Repository   | <code>i2mint/enlace_metering</code>                                                          |
-| Run          | <a href="https://github.com/i2mint/enlace_metering/actions/runs/47592303731">47592303731</a> |
+| Run          | <a href="https://github.com/i2mint/enlace_metering/actions/runs/47620468233">47620468233</a> |
 | Ref          | <code>refs/heads/main</code>                                                                 |
-| Event commit | <code>992592674614f7a3443e7990ebc3a4006af7c47e</code> (in the history of the built commit)   |
+| Event commit | <code>5942701805cc438cfefc8ada823bd2d0e7dce87f</code> (in the history of the built commit)   |
 
 ## Tools
 
@@ -643,7 +685,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ```bash
 git clone https://github.com/i2mint/enlace_metering && cd enlace_metering
-git checkout 992592674614f7a3443e7990ebc3a4006af7c47e
+git checkout 5942701805cc438cfefc8ada823bd2d0e7dce87f
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -733,9 +733,20 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    :class:`~enlace_metering.ledger.UsageLedger` implements this; a test can pass any</span>
 <span class="sd">    object with these two methods. ``since`` is timezone-aware UTC.</span>
+
+<span class="sd">    ``lower_bound_at_proposed`` asks ``spend_since`` to count rows flagged</span>
+<span class="sd">    ``cost_is_lower_bound`` at their call's ``proposed_cost_usd`` instead of their</span>
+<span class="sd">    recorded figure. Policies pass it **only when opted in**, so a query object that</span>
+<span class="sd">    predates the option (two positional arguments) keeps working.</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">spend_since</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span> <span class="o">...</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">spend_since</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">lower_bound_at_proposed</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span> <span class="o">...</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">count_since</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span> <span class="o">...</span></div>
 
@@ -786,6 +797,16 @@ window.runMermaid = runMermaid;</script>
 <span class="n">GatePolicy</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">GateRequest</span><span class="p">],</span> <span class="n">Decision</span><span class="p">]</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_spent</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="s2">"GateRequest"</span><span class="p">,</span> <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">lower_bound_at_proposed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The principal's spend since ``since``; the extra keyword goes to the ledger only</span>
+<span class="sd">    when the policy opted in (so a plain two-argument ``UsageQuery`` still works)."""</span>
+    <span class="k">if</span> <span class="n">lower_bound_at_proposed</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">request</span><span class="o">.</span><span class="n">ledger</span><span class="o">.</span><span class="n">spend_since</span><span class="p">(</span>
+            <span class="n">request</span><span class="o">.</span><span class="n">principal</span><span class="p">,</span> <span class="n">since</span><span class="p">,</span> <span class="n">lower_bound_at_proposed</span><span class="o">=</span><span class="kc">True</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">request</span><span class="o">.</span><span class="n">ledger</span><span class="o">.</span><span class="n">spend_since</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">principal</span><span class="p">,</span> <span class="n">since</span><span class="p">)</span>
+
+
 <span class="n">_PERIODS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"hour"</span><span class="p">,</span> <span class="s2">"day"</span><span class="p">,</span> <span class="s2">"week"</span><span class="p">,</span> <span class="s2">"month"</span><span class="p">)</span>
 
 
@@ -822,7 +843,12 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="credit_cap">
 <a class="viewcode-back" href="../../_autosummary/enlace_metering.policy.html#enlace_metering.credit_cap">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">credit_cap</span><span class="p">(</span><span class="n">usd_per_period</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">period</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"month"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GatePolicy</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">credit_cap</span><span class="p">(</span>
+    <span class="n">usd_per_period</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">period</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"month"</span><span class="p">,</span>
+    <span class="n">lower_bound_at_proposed</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GatePolicy</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Deny once spend in the current calendar ``period`` reaches ``usd_per_period``.</span>
 
 <span class="sd">    The prepaid-credit / metered-cap formula: a principal gets ``usd_per_period`` of</span>
@@ -830,13 +856,19 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    host supplies ``proposed_cost_usd`` the check is forward-looking (deny a call that</span>
 <span class="sd">    *would* cross the cap); otherwise it denies the next call once already at/over the</span>
 <span class="sd">    cap ("you've hit your limit").</span>
+
+<span class="sd">    ``lower_bound_at_proposed=True`` counts rows the meter flagged</span>
+<span class="sd">    ``cost_is_lower_bound`` (an errored or unmetered call, recorded at about 0) at</span>
+<span class="sd">    their call's ``proposed_cost_usd``, so the cap does not under-count them. Off by</span>
+<span class="sd">    default: the sum is unchanged.</span>
 <span class="sd">    """</span>
+
     <span class="k">if</span> <span class="n">usd_per_period</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"usd_per_period must be &gt;= 0"</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">policy</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">GateRequest</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
         <span class="n">since</span> <span class="o">=</span> <span class="n">_period_start</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">now</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span>
-        <span class="n">spent</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">ledger</span><span class="o">.</span><span class="n">spend_since</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">principal</span><span class="p">,</span> <span class="n">since</span><span class="p">)</span>
+        <span class="n">spent</span> <span class="o">=</span> <span class="n">_spent</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">since</span><span class="p">,</span> <span class="n">lower_bound_at_proposed</span><span class="p">)</span>
         <span class="n">proposed</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">proposed_cost_usd</span> <span class="ow">or</span> <span class="mf">0.0</span>
         <span class="n">remaining</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">usd_per_period</span> <span class="o">-</span> <span class="n">spent</span><span class="p">)</span>
         <span class="c1"># Deny when the budget is exhausted (spent at/over the cap — the "you've hit</span>
@@ -860,18 +892,29 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="rolling_window_cap">
 <a class="viewcode-back" href="../../_autosummary/enlace_metering.policy.html#enlace_metering.rolling_window_cap">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">rolling_window_cap</span><span class="p">(</span><span class="n">usd</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">window</span><span class="p">:</span> <span class="n">timedelta</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GatePolicy</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">rolling_window_cap</span><span class="p">(</span>
+    <span class="n">usd</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">window</span><span class="p">:</span> <span class="n">timedelta</span><span class="p">,</span>
+    <span class="n">lower_bound_at_proposed</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GatePolicy</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Deny once spend in the trailing ``window`` reaches ``usd``.</span>
 
 <span class="sd">    A sliding window (e.g. ``$5`` per rolling 24h) rather than a calendar reset —</span>
 <span class="sd">    smoother rate control. Forward-looking when ``proposed_cost_usd`` is given.</span>
+
+<span class="sd">    ``lower_bound_at_proposed=True`` counts rows the meter flagged</span>
+<span class="sd">    ``cost_is_lower_bound`` (an errored or unmetered call, recorded at about 0) at</span>
+<span class="sd">    their call's ``proposed_cost_usd``, so the cap does not under-count them. Off by</span>
+<span class="sd">    default: the sum is unchanged.</span>
 <span class="sd">    """</span>
+
     <span class="k">if</span> <span class="n">usd</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"usd must be &gt;= 0"</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">policy</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">GateRequest</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
         <span class="n">since</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">now</span> <span class="o">-</span> <span class="n">window</span>
-        <span class="n">spent</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">ledger</span><span class="o">.</span><span class="n">spend_since</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">principal</span><span class="p">,</span> <span class="n">since</span><span class="p">)</span>
+        <span class="n">spent</span> <span class="o">=</span> <span class="n">_spent</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">since</span><span class="p">,</span> <span class="n">lower_bound_at_proposed</span><span class="p">)</span>
         <span class="n">proposed</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">proposed_cost_usd</span> <span class="ow">or</span> <span class="mf">0.0</span>
         <span class="n">remaining</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">usd</span> <span class="o">-</span> <span class="n">spent</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">spent</span> <span class="o">&gt;=</span> <span class="n">usd</span> <span class="ow">or</span> <span class="n">spent</span> <span class="o">+</span> <span class="n">proposed</span> <span class="o">&gt;</span> <span class="n">usd</span><span class="p">:</span>

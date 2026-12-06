@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-06T01:19:02Z",
+  "built_at": "2026-12-06T06:59:06Z",
   "package": {
     "name": "enlace_metering",
     "version": "0.0.1",
@@ -9,24 +9,24 @@
   },
   "git": {
     "available": true,
-    "commit": "992592674614f7a3443e7990ebc3a4006af7c47e",
-    "short_commit": "9925926",
+    "commit": "5942701805cc438cfefc8ada823bd2d0e7dce87f",
+    "short_commit": "5942701",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/i2mint/enlace_metering",
-    "commit_url": "https://github.com/i2mint/enlace_metering/commit/992592674614f7a3443e7990ebc3a4006af7c47e",
+    "commit_url": "https://github.com/i2mint/enlace_metering/commit/5942701805cc438cfefc8ada823bd2d0e7dce87f",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "i2mint/enlace_metering",
-    "sha": "992592674614f7a3443e7990ebc3a4006af7c47e",
+    "sha": "5942701805cc438cfefc8ada823bd2d0e7dce87f",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "47592303731",
-    "run_url": "https://github.com/i2mint/enlace_metering/actions/runs/47592303731",
+    "run_id": "47620468233",
+    "run_url": "https://github.com/i2mint/enlace_metering/actions/runs/47620468233",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -64,7 +64,7 @@
     "relation": "unknown",
     "error": null
   },
-  "reproduce": "git clone https://github.com/i2mint/enlace_metering && cd enlace_metering\ngit checkout 992592674614f7a3443e7990ebc3a4006af7c47e\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/i2mint/enlace_metering && cd enlace_metering\ngit checkout 5942701805cc438cfefc8ada823bd2d0e7dce87f\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,

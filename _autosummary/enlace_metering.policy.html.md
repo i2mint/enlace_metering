@@ -27,16 +27,16 @@ tiered plans (e.g. the owner unlimited, everyone else a monthly cap).
 
 ### Functions
 
-| [`unlimited`](#enlace_metering.policy.unlimited)()                                 | Always allow — the meter still records, but nothing is gated (e.g. the owner).   |
-|----------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
-| [`credit_cap`](#enlace_metering.policy.credit_cap)(usd_per_period, \*[, period])    | Deny once spend in the current calendar `period` reaches `usd_per_period`.       |
-| [`rolling_window_cap`](#enlace_metering.policy.rolling_window_cap)(usd, \*, window)         | Deny once spend in the trailing `window` reaches `usd`.                          |
-| [`per_call_cap`](#enlace_metering.policy.per_call_cap)(usd)                           | Deny a single call whose *estimated* cost exceeds `usd`.                         |
-| [`call_count_cap`](#enlace_metering.policy.call_count_cap)(max_calls, \*[, period])     | Deny once the principal has made `max_calls` in the current calendar `period`.   |
-| [`rolling_window_calls`](#enlace_metering.policy.rolling_window_calls)(max_calls, \*, window) | Deny once the principal has made `max_calls` calls in the trailing `window`.     |
-| [`balance_gate`](#enlace_metering.policy.balance_gate)(get_balance)                   | Deny when a principal's prepaid balance can't cover the call.                    |
-| [`per_principal`](#enlace_metering.policy.per_principal)(policies, \*[, default])      | Route to a per-principal policy (tiered plans): `{email: policy, ...}`.          |
-| [`require_all`](#enlace_metering.policy.require_all)(\*policies)                     | Allow only if every policy allows; first denial wins (AND / most-restrictive).   |
+| [`unlimited`](#enlace_metering.policy.unlimited)()                                   | Always allow — the meter still records, but nothing is gated (e.g. the owner).   |
+|------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
+| [`credit_cap`](#enlace_metering.policy.credit_cap)(usd_per_period, \*[, period, ...]) | Deny once spend in the current calendar `period` reaches `usd_per_period`.       |
+| [`rolling_window_cap`](#enlace_metering.policy.rolling_window_cap)(usd, \*, window[, ...])    | Deny once spend in the trailing `window` reaches `usd`.                          |
+| [`per_call_cap`](#enlace_metering.policy.per_call_cap)(usd)                             | Deny a single call whose *estimated* cost exceeds `usd`.                         |
+| [`call_count_cap`](#enlace_metering.policy.call_count_cap)(max_calls, \*[, period])       | Deny once the principal has made `max_calls` in the current calendar `period`.   |
+| [`rolling_window_calls`](#enlace_metering.policy.rolling_window_calls)(max_calls, \*, window)   | Deny once the principal has made `max_calls` calls in the trailing `window`.     |
+| [`balance_gate`](#enlace_metering.policy.balance_gate)(get_balance)                     | Deny when a principal's prepaid balance can't cover the call.                    |
+| [`per_principal`](#enlace_metering.policy.per_principal)(policies, \*[, default])        | Route to a per-principal policy (tiered plans): `{email: policy, ...}`.          |
+| [`require_all`](#enlace_metering.policy.require_all)(\*policies)                       | Allow only if every policy allows; first denial wins (AND / most-restrictive).   |
 
 ### Classes
 
@@ -85,6 +85,11 @@ The read side a policy needs: a principal’s spend / call-count since a time.
 [`UsageLedger`](enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger) implements this; a test can pass any
 object with these two methods. `since` is timezone-aware UTC.
 
+`lower_bound_at_proposed` asks `spend_since` to count rows flagged
+`cost_is_lower_bound` at their call’s `proposed_cost_usd` instead of their
+recorded figure. Policies pass it **only when opted in**, so a query object that
+predates the option (two positional arguments) keeps working.
+
 ### enlace_metering.policy.balance_gate(get_balance)
 
 Deny when a principal’s prepaid balance can’t cover the call.
@@ -106,7 +111,7 @@ A count-based quota (no cost model needed) — useful for free/rate-limited tool
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
 
-### enlace_metering.policy.credit_cap(usd_per_period, , period='month')
+### enlace_metering.policy.credit_cap(usd_per_period, , period='month', lower_bound_at_proposed=False)
 
 Deny once spend in the current calendar `period` reaches `usd_per_period`.
 
@@ -115,6 +120,11 @@ spend per calendar period (default monthly), resetting on the boundary. When the
 host supplies `proposed_cost_usd` the check is forward-looking (deny a call that
 *would* cross the cap); otherwise it denies the next call once already at/over the
 cap (“you’ve hit your limit”).
+
+`lower_bound_at_proposed=True` counts rows the meter flagged
+`cost_is_lower_bound` (an errored or unmetered call, recorded at about 0) at
+their call’s `proposed_cost_usd`, so the cap does not under-count them. Off by
+default: the sum is unchanged.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
@@ -166,12 +176,17 @@ the next is refused until the oldest leaves the window.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
 
-### enlace_metering.policy.rolling_window_cap(usd, , window)
+### enlace_metering.policy.rolling_window_cap(usd, , window, lower_bound_at_proposed=False)
 
 Deny once spend in the trailing `window` reaches `usd`.
 
 A sliding window (e.g. `$5` per rolling 24h) rather than a calendar reset —
 smoother rate control. Forward-looking when `proposed_cost_usd` is given.
+
+`lower_bound_at_proposed=True` counts rows the meter flagged
+`cost_is_lower_bound` (an errored or unmetered call, recorded at about 0) at
+their call’s `proposed_cost_usd`, so the cap does not under-count them. Off by
+default: the sum is unchanged.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]

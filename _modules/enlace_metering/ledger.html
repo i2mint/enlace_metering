@@ -762,6 +762,15 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">dt</span> <span class="k">if</span> <span class="n">dt</span><span class="o">.</span><span class="n">tzinfo</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">dt</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">tzinfo</span><span class="o">=</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_money</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""*value* as a finite float amount, else ``None``. A NaN or inf row would poison</span>
+<span class="sd">    the sum, and every cap compares against it (``nan &gt;= cap`` is False forever); a</span>
+<span class="sd">    bool is not money."""</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">))</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="kc">None</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_entry_ts</span><span class="p">(</span><span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">datetime</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Parse an entry's ISO ``ts`` to an aware datetime, or ``None`` if absent/bad.</span>
 
@@ -819,23 +828,34 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="UsageLedger.spend_since">
 <a class="viewcode-back" href="../../_autosummary/enlace_metering.ledger.html#enlace_metering.UsageLedger.spend_since">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">spend_since</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Total ``cost_usd`` across the principal's entries at/after ``since``."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">spend_since</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">lower_bound_at_proposed</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Total ``cost_usd`` across the principal's entries at/after ``since``.</span>
+
+<span class="sd">        A row flagged ``cost_is_lower_bound`` (an errored or unmetered call whose real</span>
+<span class="sd">        cost is unknown) counts at its recorded ``cost_usd`` (often 0.0 or ``None``),</span>
+<span class="sd">        so a cap under-counts it. With ``lower_bound_at_proposed=True`` such a row</span>
+<span class="sd">        counts at ``max(recorded cost, proposed_cost_usd)`` when the call carried a</span>
+<span class="sd">        finite ``proposed_cost_usd`` estimate. The default leaves the sum unchanged.</span>
+<span class="sd">        """</span>
         <span class="n">since</span> <span class="o">=</span> <span class="n">_as_utc</span><span class="p">(</span><span class="n">since</span><span class="p">)</span>
         <span class="n">since_month</span> <span class="o">=</span> <span class="n">since</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s2">"%Y-%m"</span><span class="p">)</span>
         <span class="n">total</span> <span class="o">=</span> <span class="mf">0.0</span>
         <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entries_for</span><span class="p">(</span><span class="n">principal</span><span class="p">,</span> <span class="n">since_month</span><span class="o">=</span><span class="n">since_month</span><span class="p">):</span>
             <span class="n">ts</span> <span class="o">=</span> <span class="n">_entry_ts</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">ts</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">ts</span> <span class="o">&gt;=</span> <span class="n">since</span><span class="p">:</span>
-                <span class="n">cost</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cost_usd"</span><span class="p">)</span>
-                <span class="c1"># A NaN or inf row would poison the sum, and every cap compares</span>
-                <span class="c1"># against it (``nan &gt;= cap`` is False forever); a bool is not money.</span>
-                <span class="k">if</span> <span class="p">(</span>
-                    <span class="nb">isinstance</span><span class="p">(</span><span class="n">cost</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">))</span>
-                    <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cost</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span>
-                    <span class="ow">and</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">cost</span><span class="p">)</span>
-                <span class="p">):</span>
-                    <span class="n">total</span> <span class="o">+=</span> <span class="nb">float</span><span class="p">(</span><span class="n">cost</span><span class="p">)</span>
+                <span class="n">cost</span> <span class="o">=</span> <span class="n">_money</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cost_usd"</span><span class="p">))</span>
+                <span class="k">if</span> <span class="n">lower_bound_at_proposed</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cost_is_lower_bound"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
+                    <span class="n">proposed</span> <span class="o">=</span> <span class="n">_money</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"proposed_cost_usd"</span><span class="p">))</span>
+                    <span class="k">if</span> <span class="n">proposed</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                        <span class="n">cost</span> <span class="o">=</span> <span class="n">proposed</span> <span class="k">if</span> <span class="n">cost</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">max</span><span class="p">(</span><span class="n">cost</span><span class="p">,</span> <span class="n">proposed</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">cost</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">total</span> <span class="o">+=</span> <span class="n">cost</span>
         <span class="k">return</span> <span class="n">total</span></div>
 
 
