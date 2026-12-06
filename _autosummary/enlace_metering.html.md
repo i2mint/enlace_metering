@@ -140,6 +140,21 @@ and the monthly total. With no policies, allows (vacuous truth).
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
+### enlace_metering.rolling_window_calls(max_calls, , window)
+
+Deny once the principal has made `max_calls` calls in the trailing `window`.
+
+The sliding-window cousin of [`call_count_cap()`](#enlace_metering.call_count_cap) (N checks per 10 minutes
+rather than per calendar day), and the call-count cousin of
+[`rolling_window_cap()`](#enlace_metering.rolling_window_cap). It counts the principal’s ledger rows, so it holds
+across processes that share the ledger, needs no cost model, and suits free
+tools: pair it with `metered_tools` or `is_free_call` as needed. The call
+being gated is not yet in the ledger, so `max_calls` calls are allowed and
+the next is refused until the oldest leaves the window.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
+
 ### enlace_metering.rolling_window_cap(usd, , window)
 
 Deny once spend in the trailing `window` reaches `usd`.

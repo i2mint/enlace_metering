@@ -1,4 +1,4 @@
-> built 2026-12-06 01:15 UTC from 65ac412 (main) · enlace_metering 0.0.1. Details: build_info.json
+> built 2026-12-06 01:19 UTC from 9925926 (main) · enlace_metering 0.0.1. Details: build_info.json
 
 # index.html.md
 
@@ -52,6 +52,7 @@ All are constructors returning a `GatePolicy`; compose with `require_all` / `per
 - `rolling_window_cap(usd, window=timedelta(days=1))` — sliding-window cap (rate control).
 - `per_call_cap(usd)` — reject a single call whose *estimated* cost exceeds `usd`.
 - `call_count_cap(n, period="day")` — count-based quota (no cost model needed).
+- `rolling_window_calls(n, window=timedelta(minutes=10))` — N calls per sliding window per principal, counted in the shared ledger so it holds across processes (rate limit for free tools).
 - `balance_gate(get_balance)` — true prepaid credits: deny when a host-managed balance can’t cover the call.
 - `per_principal({email: policy}, default=…)` — tiered plans (owner unlimited, others capped).
 - `require_all(*policies)` — AND / most-restrictive (first denial wins).
@@ -256,6 +257,21 @@ and the monthly total. With no policies, allows (vacuous truth).
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
+### enlace_metering.rolling_window_calls(max_calls, , window)
+
+Deny once the principal has made `max_calls` calls in the trailing `window`.
+
+The sliding-window cousin of [`call_count_cap()`](_autosummary/enlace_metering.html.md#enlace_metering.call_count_cap) (N checks per 10 minutes
+rather than per calendar day), and the call-count cousin of
+[`rolling_window_cap()`](_autosummary/enlace_metering.html.md#enlace_metering.rolling_window_cap). It counts the principal’s ledger rows, so it holds
+across processes that share the ledger, needs no cost model, and suits free
+tools: pair it with `metered_tools` or `is_free_call` as needed. The call
+being gated is not yet in the ledger, so `max_calls` calls are allowed and
+the next is refused until the oldest leaves the window.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
+
 ### enlace_metering.rolling_window_cap(usd, , window)
 
 Deny once spend in the trailing `window` reaches `usd`.
@@ -411,15 +427,16 @@ tiered plans (e.g. the owner unlimited, everyone else a monthly cap).
 
 ### Functions
 
-| [`unlimited`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.unlimited)()                              | Always allow — the meter still records, but nothing is gated (e.g. the owner).   |
-|-------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
-| [`credit_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.credit_cap)(usd_per_period, \*[, period]) | Deny once spend in the current calendar `period` reaches `usd_per_period`.       |
-| [`rolling_window_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.rolling_window_cap)(usd, \*, window)      | Deny once spend in the trailing `window` reaches `usd`.                          |
-| [`per_call_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_call_cap)(usd)                        | Deny a single call whose *estimated* cost exceeds `usd`.                         |
-| [`call_count_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.call_count_cap)(max_calls, \*[, period])  | Deny once the principal has made `max_calls` in the current calendar `period`.   |
-| [`balance_gate`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.balance_gate)(get_balance)                | Deny when a principal's prepaid balance can't cover the call.                    |
-| [`per_principal`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_principal)(policies, \*[, default])   | Route to a per-principal policy (tiered plans): `{email: policy, ...}`.          |
-| [`require_all`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.require_all)(\*policies)                  | Allow only if every policy allows; first denial wins (AND / most-restrictive).   |
+| [`unlimited`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.unlimited)()                                 | Always allow — the meter still records, but nothing is gated (e.g. the owner).   |
+|----------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
+| [`credit_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.credit_cap)(usd_per_period, \*[, period])    | Deny once spend in the current calendar `period` reaches `usd_per_period`.       |
+| [`rolling_window_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.rolling_window_cap)(usd, \*, window)         | Deny once spend in the trailing `window` reaches `usd`.                          |
+| [`per_call_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_call_cap)(usd)                           | Deny a single call whose *estimated* cost exceeds `usd`.                         |
+| [`call_count_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.call_count_cap)(max_calls, \*[, period])     | Deny once the principal has made `max_calls` in the current calendar `period`.   |
+| [`rolling_window_calls`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.rolling_window_calls)(max_calls, \*, window) | Deny once the principal has made `max_calls` calls in the trailing `window`.     |
+| [`balance_gate`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.balance_gate)(get_balance)                   | Deny when a principal's prepaid balance can't cover the call.                    |
+| [`per_principal`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_principal)(policies, \*[, default])      | Route to a per-principal policy (tiered plans): `{email: policy, ...}`.          |
+| [`require_all`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.require_all)(\*policies)                     | Allow only if every policy allows; first denial wins (AND / most-restrictive).   |
 
 ### Classes
 
@@ -534,6 +551,21 @@ and the monthly total. With no policies, allows (vacuous truth).
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
+### enlace_metering.policy.rolling_window_calls(max_calls, , window)
+
+Deny once the principal has made `max_calls` calls in the trailing `window`.
+
+The sliding-window cousin of [`call_count_cap()`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.call_count_cap) (N checks per 10 minutes
+rather than per calendar day), and the call-count cousin of
+[`rolling_window_cap()`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.rolling_window_cap). It counts the principal’s ledger rows, so it holds
+across processes that share the ledger, needs no cost model, and suits free
+tools: pair it with `metered_tools` or `is_free_call` as needed. The call
+being gated is not yet in the ledger, so `max_calls` calls are allowed and
+the next is refused until the oldest leaves the window.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
+
 ### enlace_metering.policy.rolling_window_cap(usd, , window)
 
 Deny once spend in the trailing `window` reaches `usd`.
@@ -558,7 +590,7 @@ Always allow — the meter still records, but nothing is gated (e.g. the owner).
 
 # About this build
 
-This documentation was built on **2026-12-06 01:15 UTC** from commit <a href="https://github.com/i2mint/enlace_metering/commit/65ac412487fec0965f6f41322133ff932230bf5a"><code>65ac412</code></a> on branch <code>main</code>, for **enlace_metering 0.0.1** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 01:19 UTC** from commit <a href="https://github.com/i2mint/enlace_metering/commit/992592674614f7a3443e7990ebc3a4006af7c47e"><code>9925926</code></a> on branch <code>main</code>, for **enlace_metering 0.0.1** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -567,7 +599,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                               |
 |---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/i2mint/enlace_metering/commit/65ac412487fec0965f6f41322133ff932230bf5a"><code>65ac412487fec0965f6f41322133ff932230bf5a</code></a> |
+| Commit              | <a href="https://github.com/i2mint/enlace_metering/commit/992592674614f7a3443e7990ebc3a4006af7c47e"><code>992592674614f7a3443e7990ebc3a4006af7c47e</code></a> |
 | Branch              | <code>main</code>                                                                                                                                             |
 | Tags at this commit | none                                                                                                                                                          |
 | Working tree        | clean                                                                                                                                                         |
@@ -578,9 +610,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                              |
 |--------------|----------------------------------------------------------------------------------------------|
 | Repository   | <code>i2mint/enlace_metering</code>                                                          |
-| Run          | <a href="https://github.com/i2mint/enlace_metering/actions/runs/47591954502">47591954502</a> |
+| Run          | <a href="https://github.com/i2mint/enlace_metering/actions/runs/47592303731">47592303731</a> |
 | Ref          | <code>refs/heads/main</code>                                                                 |
-| Event commit | <code>65ac412487fec0965f6f41322133ff932230bf5a</code> (in the history of the built commit)   |
+| Event commit | <code>992592674614f7a3443e7990ebc3a4006af7c47e</code> (in the history of the built commit)   |
 
 ## Tools
 
@@ -611,7 +643,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ```bash
 git clone https://github.com/i2mint/enlace_metering && cd enlace_metering
-git checkout 65ac412487fec0965f6f41322133ff932230bf5a
+git checkout 992592674614f7a3443e7990ebc3a4006af7c47e
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

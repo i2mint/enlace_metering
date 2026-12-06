@@ -417,13 +417,16 @@ tiered plans (e.g. the owner unlimited, everyone else a monthly cap).</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_metering.policy.call_count_cap" title="enlace_metering.policy.call_count_cap"><code class="xref py py-obj docutils literal notranslate"><span class="pre">call_count_cap</span></code></a>(max_calls, *[, period])</p></td>
 <td><p>Deny once the principal has made <code class="docutils literal notranslate"><span class="pre">max_calls</span></code> in the current calendar <code class="docutils literal notranslate"><span class="pre">period</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_metering.policy.balance_gate" title="enlace_metering.policy.balance_gate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">balance_gate</span></code></a>(get_balance)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_metering.policy.rolling_window_calls" title="enlace_metering.policy.rolling_window_calls"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rolling_window_calls</span></code></a>(max_calls, *, window)</p></td>
+<td><p>Deny once the principal has made <code class="docutils literal notranslate"><span class="pre">max_calls</span></code> calls in the trailing <code class="docutils literal notranslate"><span class="pre">window</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_metering.policy.balance_gate" title="enlace_metering.policy.balance_gate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">balance_gate</span></code></a>(get_balance)</p></td>
 <td><p>Deny when a principal's prepaid balance can't cover the call.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_metering.policy.per_principal" title="enlace_metering.policy.per_principal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">per_principal</span></code></a>(policies, *[, default])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_metering.policy.per_principal" title="enlace_metering.policy.per_principal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">per_principal</span></code></a>(policies, *[, default])</p></td>
 <td><p>Route to a per-principal policy (tiered plans): <code class="docutils literal notranslate"><span class="pre">{email:</span> <span class="pre">policy,</span> <span class="pre">...}</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_metering.policy.require_all" title="enlace_metering.policy.require_all"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_all</span></code></a>(*policies)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_metering.policy.require_all" title="enlace_metering.policy.require_all"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_all</span></code></a>(*policies)</p></td>
 <td><p>Allow only if every policy allows; first denial wins (AND / most-restrictive).</p></td>
 </tr>
 </tbody>
@@ -577,6 +580,24 @@ and the monthly total. With no policies, allows (vacuous truth).</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="enlace_metering.policy.rolling_window_calls">
+<span class="sig-prename descclassname"><span class="pre">enlace_metering.policy.</span></span><span class="sig-name descname"><span class="pre">rolling_window_calls</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">max_calls</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">window</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/policy.html#rolling_window_calls"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.policy.rolling_window_calls" title="Link to this definition">#</a></dt>
+<dd><p>Deny once the principal has made <code class="docutils literal notranslate"><span class="pre">max_calls</span></code> calls in the trailing <code class="docutils literal notranslate"><span class="pre">window</span></code>.</p>
+<p>The sliding-window cousin of <a class="reference internal" href="#enlace_metering.policy.call_count_cap" title="enlace_metering.policy.call_count_cap"><code class="xref py py-func docutils literal notranslate"><span class="pre">call_count_cap()</span></code></a> (N checks per 10 minutes
+rather than per calendar day), and the call-count cousin of
+<a class="reference internal" href="#enlace_metering.policy.rolling_window_cap" title="enlace_metering.policy.rolling_window_cap"><code class="xref py py-func docutils literal notranslate"><span class="pre">rolling_window_cap()</span></code></a>. It counts the principal’s ledger rows, so it holds
+across processes that share the ledger, needs no cost model, and suits free
+tools: pair it with <code class="docutils literal notranslate"><span class="pre">metered_tools</span></code> or <code class="docutils literal notranslate"><span class="pre">is_free_call</span></code> as needed. The call
+being gated is not yet in the ledger, so <code class="docutils literal notranslate"><span class="pre">max_calls</span></code> calls are allowed and
+the next is refused until the oldest leaves the window.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference internal" href="#enlace_metering.policy.GateRequest" title="enlace_metering.policy.GateRequest"><code class="xref py py-class docutils literal notranslate"><span class="pre">GateRequest</span></code></a>], <a class="reference internal" href="#enlace_metering.policy.Decision" title="enlace_metering.policy.Decision"><code class="xref py py-class docutils literal notranslate"><span class="pre">Decision</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="enlace_metering.policy.rolling_window_cap">
 <span class="sig-prename descclassname"><span class="pre">enlace_metering.policy.</span></span><span class="sig-name descname"><span class="pre">rolling_window_cap</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">usd</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">window</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/policy.html#rolling_window_cap"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.policy.rolling_window_cap" title="Link to this definition">#</a></dt>
 <dd><p>Deny once spend in the trailing <code class="docutils literal notranslate"><span class="pre">window</span></code> reaches <code class="docutils literal notranslate"><span class="pre">usd</span></code>.</p>
@@ -650,6 +671,7 @@ smoother rate control. Forward-looking when <code class="docutils literal notran
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.policy.per_call_cap"><code class="docutils literal notranslate"><span class="pre">per_call_cap()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.policy.per_principal"><code class="docutils literal notranslate"><span class="pre">per_principal()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.policy.require_all"><code class="docutils literal notranslate"><span class="pre">require_all()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.policy.rolling_window_calls"><code class="docutils literal notranslate"><span class="pre">rolling_window_calls()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.policy.rolling_window_cap"><code class="docutils literal notranslate"><span class="pre">rolling_window_cap()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.policy.unlimited"><code class="docutils literal notranslate"><span class="pre">unlimited()</span></code></a></li>
 </ul>

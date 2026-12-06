@@ -27,15 +27,16 @@ tiered plans (e.g. the owner unlimited, everyone else a monthly cap).
 
 ### Functions
 
-| [`unlimited`](#enlace_metering.policy.unlimited)()                              | Always allow — the meter still records, but nothing is gated (e.g. the owner).   |
-|-------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
-| [`credit_cap`](#enlace_metering.policy.credit_cap)(usd_per_period, \*[, period]) | Deny once spend in the current calendar `period` reaches `usd_per_period`.       |
-| [`rolling_window_cap`](#enlace_metering.policy.rolling_window_cap)(usd, \*, window)      | Deny once spend in the trailing `window` reaches `usd`.                          |
-| [`per_call_cap`](#enlace_metering.policy.per_call_cap)(usd)                        | Deny a single call whose *estimated* cost exceeds `usd`.                         |
-| [`call_count_cap`](#enlace_metering.policy.call_count_cap)(max_calls, \*[, period])  | Deny once the principal has made `max_calls` in the current calendar `period`.   |
-| [`balance_gate`](#enlace_metering.policy.balance_gate)(get_balance)                | Deny when a principal's prepaid balance can't cover the call.                    |
-| [`per_principal`](#enlace_metering.policy.per_principal)(policies, \*[, default])   | Route to a per-principal policy (tiered plans): `{email: policy, ...}`.          |
-| [`require_all`](#enlace_metering.policy.require_all)(\*policies)                  | Allow only if every policy allows; first denial wins (AND / most-restrictive).   |
+| [`unlimited`](#enlace_metering.policy.unlimited)()                                 | Always allow — the meter still records, but nothing is gated (e.g. the owner).   |
+|----------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
+| [`credit_cap`](#enlace_metering.policy.credit_cap)(usd_per_period, \*[, period])    | Deny once spend in the current calendar `period` reaches `usd_per_period`.       |
+| [`rolling_window_cap`](#enlace_metering.policy.rolling_window_cap)(usd, \*, window)         | Deny once spend in the trailing `window` reaches `usd`.                          |
+| [`per_call_cap`](#enlace_metering.policy.per_call_cap)(usd)                           | Deny a single call whose *estimated* cost exceeds `usd`.                         |
+| [`call_count_cap`](#enlace_metering.policy.call_count_cap)(max_calls, \*[, period])     | Deny once the principal has made `max_calls` in the current calendar `period`.   |
+| [`rolling_window_calls`](#enlace_metering.policy.rolling_window_calls)(max_calls, \*, window) | Deny once the principal has made `max_calls` calls in the trailing `window`.     |
+| [`balance_gate`](#enlace_metering.policy.balance_gate)(get_balance)                   | Deny when a principal's prepaid balance can't cover the call.                    |
+| [`per_principal`](#enlace_metering.policy.per_principal)(policies, \*[, default])      | Route to a per-principal policy (tiered plans): `{email: policy, ...}`.          |
+| [`require_all`](#enlace_metering.policy.require_all)(\*policies)                     | Allow only if every policy allows; first denial wins (AND / most-restrictive).   |
 
 ### Classes
 
@@ -146,6 +147,21 @@ Allow only if every policy allows; first denial wins (AND / most-restrictive).
 
 E.g. `require_all(per_call_cap(2), credit_cap(20))` — bound both a single call
 and the monthly total. With no policies, allows (vacuous truth).
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
+
+### enlace_metering.policy.rolling_window_calls(max_calls, , window)
+
+Deny once the principal has made `max_calls` calls in the trailing `window`.
+
+The sliding-window cousin of [`call_count_cap()`](#enlace_metering.policy.call_count_cap) (N checks per 10 minutes
+rather than per calendar day), and the call-count cousin of
+[`rolling_window_cap()`](#enlace_metering.policy.rolling_window_cap). It counts the principal’s ledger rows, so it holds
+across processes that share the ledger, needs no cost model, and suits free
+tools: pair it with `metered_tools` or `is_free_call` as needed. The call
+being gated is not yet in the ledger, so `max_calls` calls are allowed and
+the next is refused until the oldest leaves the window.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]

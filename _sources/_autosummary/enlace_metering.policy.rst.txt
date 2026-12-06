@@ -19,6 +19,7 @@ enlace\_metering.policy
       rolling_window_cap
       per_call_cap
       call_count_cap
+      rolling_window_calls
       balance_gate
       per_principal
       require_all

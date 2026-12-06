@@ -48,6 +48,7 @@ All are constructors returning a `GatePolicy`; compose with `require_all` / `per
 - `rolling_window_cap(usd, window=timedelta(days=1))` — sliding-window cap (rate control).
 - `per_call_cap(usd)` — reject a single call whose *estimated* cost exceeds `usd`.
 - `call_count_cap(n, period="day")` — count-based quota (no cost model needed).
+- `rolling_window_calls(n, window=timedelta(minutes=10))` — N calls per sliding window per principal, counted in the shared ledger so it holds across processes (rate limit for free tools).
 - `balance_gate(get_balance)` — true prepaid credits: deny when a host-managed balance can’t cover the call.
 - `per_principal({email: policy}, default=…)` — tiered plans (owner unlimited, others capped).
 - `require_all(*policies)` — AND / most-restrictive (first denial wins).

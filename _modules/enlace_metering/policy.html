@@ -943,6 +943,40 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="rolling_window_calls">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.policy.html#enlace_metering.rolling_window_calls">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">rolling_window_calls</span><span class="p">(</span><span class="n">max_calls</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">window</span><span class="p">:</span> <span class="n">timedelta</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GatePolicy</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Deny once the principal has made ``max_calls`` calls in the trailing ``window``.</span>
+
+<span class="sd">    The sliding-window cousin of :func:`call_count_cap` (N checks per 10 minutes</span>
+<span class="sd">    rather than per calendar day), and the call-count cousin of</span>
+<span class="sd">    :func:`rolling_window_cap`. It counts the principal's ledger rows, so it holds</span>
+<span class="sd">    across processes that share the ledger, needs no cost model, and suits free</span>
+<span class="sd">    tools: pair it with ``metered_tools`` or ``is_free_call`` as needed. The call</span>
+<span class="sd">    being gated is not yet in the ledger, so ``max_calls`` calls are allowed and</span>
+<span class="sd">    the next is refused until the oldest leaves the window.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">max_calls</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"max_calls must be &gt;= 0"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">window</span> <span class="o">&lt;=</span> <span class="n">timedelta</span><span class="p">(</span><span class="mi">0</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"window must be positive"</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">policy</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">GateRequest</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
+        <span class="n">count</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">ledger</span><span class="o">.</span><span class="n">count_since</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">principal</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">now</span> <span class="o">-</span> <span class="n">window</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">count</span> <span class="o">&gt;=</span> <span class="n">max_calls</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span>
+                <span class="kc">False</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"rolling-window call cap of </span><span class="si">{</span><span class="n">max_calls</span><span class="si">}</span><span class="s2"> / </span><span class="si">{</span><span class="n">window</span><span class="si">}</span><span class="s2"> reached "</span>
+                <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">count</span><span class="si">}</span><span class="s2"> in the last </span><span class="si">{</span><span class="n">window</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span>
+            <span class="kc">True</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">max_calls</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">count</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">max_calls</span><span class="si">}</span><span class="s2"> calls left in this </span><span class="si">{</span><span class="n">window</span><span class="si">}</span><span class="s2"> window"</span>
+        <span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">policy</span></div>
+
+
+
 <div class="viewcode-block" id="balance_gate">
 <a class="viewcode-back" href="../../_autosummary/enlace_metering.policy.html#enlace_metering.balance_gate">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">balance_gate</span><span class="p">(</span><span class="n">get_balance</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">float</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">GatePolicy</span><span class="p">:</span>
@@ -1025,6 +1059,7 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"rolling_window_cap"</span><span class="p">,</span>
     <span class="s2">"per_call_cap"</span><span class="p">,</span>
     <span class="s2">"call_count_cap"</span><span class="p">,</span>
+    <span class="s2">"rolling_window_calls"</span><span class="p">,</span>
     <span class="s2">"balance_gate"</span><span class="p">,</span>
     <span class="s2">"per_principal"</span><span class="p">,</span>
     <span class="s2">"require_all"</span><span class="p">,</span>

@@ -383,6 +383,7 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">rolling_window_cap(usd,</span> <span class="pre">window=timedelta(days=1))</span></code> — sliding-window cap (rate control).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">per_call_cap(usd)</span></code> — reject a single call whose <em>estimated</em> cost exceeds <code class="docutils literal notranslate"><span class="pre">usd</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">call_count_cap(n,</span> <span class="pre">period=&quot;day&quot;)</span></code> — count-based quota (no cost model needed).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">rolling_window_calls(n,</span> <span class="pre">window=timedelta(minutes=10))</span></code> — N calls per sliding window per principal, counted in the shared ledger so it holds across processes (rate limit for free tools).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">balance_gate(get_balance)</span></code> — true prepaid credits: deny when a host-managed balance can’t cover the call.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">per_principal({email:</span> <span class="pre">policy},</span> <span class="pre">default=…)</span></code> — tiered plans (owner unlimited, others capped).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">require_all(*policies)</span></code> — AND / most-restrictive (first denial wins).</p></li>
@@ -444,7 +445,7 @@ connector — the open-closed shape the enlace family favors.</p>
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 01:15 UTC from <a href="https://github.com/i2mint/enlace_metering/commit/65ac412487fec0965f6f41322133ff932230bf5a">65ac412</a> (main) · enlace_metering 0.0.1 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 01:19 UTC from <a href="https://github.com/i2mint/enlace_metering/commit/992592674614f7a3443e7990ebc3a4006af7c47e">9925926</a> (main) · enlace_metering 0.0.1 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
