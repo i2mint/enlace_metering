@@ -152,6 +152,12 @@ def test_default_extract_cost_reads_either_key(monkeypatch):
         # braidio's spelling of "unpriced": no figure, costs unknown
         ({"cost_usd_actual": None, "has_unknown_costs": True}, 0.0, True),
         ({"has_unknown_costs": True}, 0.0, True),
+        ({"cost_usd_actual": float("nan")}, 0.0, True),
+        ({"cost_usd_actual": -5.0}, 0.0, True),
+        # a bad first figure does not hide a valid later one
+        ({"cost_usd_actual": float("nan"), "cost_usd": 0.3}, 0.3, True),
+        ({"cost_usd": 10**400}, 0.0, True),
+        ({"cost_usd": True}, None, False),
     ],
 )
 def test_a_done_row_flags_a_result_with_unknown_costs(monkeypatch, content, cost, flagged):
@@ -165,7 +171,7 @@ def test_a_done_row_flags_a_result_with_unknown_costs(monkeypatch, content, cost
     _run(mw.on_call_tool(_Ctx("render"), _next))
     (entry,) = store.values()
     assert entry["status"] == "done"
-    assert entry["cost_usd"] == pytest.approx(cost)
+    assert entry["cost_usd"] == (None if cost is None else pytest.approx(cost))
     assert entry.get("cost_is_lower_bound", False) is flagged
 
 
@@ -182,12 +188,41 @@ def test_a_result_without_cost_info_keeps_a_null_cost(monkeypatch):
     assert entry["cost_usd"] is None and "cost_is_lower_bound" not in entry
 
 
+def test_a_raising_extractor_does_not_fail_a_successful_call(monkeypatch):
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "o@x.com")
+    store = {}
+
+    def boom(result):
+        raise RuntimeError("bad extractor")
+
+    mw = MeteringMiddleware(
+        UsageLedger(store), policy=unlimited(), allowed={"o@x.com"}, extract_cost=boom
+    )
+
+    async def _next(ctx):
+        return _Result({})
+
+    assert _run(mw.on_call_tool(_Ctx("render"), _next)).structured_content == {}
+    (entry,) = store.values()
+    assert entry["status"] == "done" and entry["cost_is_lower_bound"] is True
+
+
+def test_a_mapping_receipt_is_read_on_the_error_path():
+    err = RuntimeError("x")
+    err.spend_receipt = {"cost_usd_actual": 0.2, "has_unknown_costs": True}
+    assert mw_mod.partial_spend(err) == mw_mod.PartialSpend(0.2, lower_bound=True)
+
+
 def test_a_custom_extractor_may_return_a_float_or_a_partial_spend(monkeypatch):
     from enlace_metering.middleware import PartialSpend
 
     monkeypatch.setattr(mw_mod, "token_email", lambda: "o@x.com")
     for answer, expected in [
         (1.5, {"cost_usd": 1.5}),
+        (-5.0, {"cost_usd": 0.0, "cost_is_lower_bound": True}),
+        (float("nan"), {"cost_usd": 0.0, "cost_is_lower_bound": True}),
+        ("0.3", {"cost_usd": None, "cost_is_lower_bound": True}),
+        (None, {"cost_usd": None}),
         (PartialSpend(2.0, lower_bound=True), {"cost_usd": 2.0, "cost_is_lower_bound": True}),
     ]:
         store = {}

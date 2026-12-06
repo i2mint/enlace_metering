@@ -1143,7 +1143,7 @@ def _default_extract_cost(result: Any) -> Optional["PartialSpend"]:
     PartialSpend(cost_usd=2.0, lower_bound=False)
     """
     out = getattr(result, "structured_content", None)
-    return _spend_of(out, COST_KEYS) if isinstance(out, dict) else None
+    return _spend_of(out, COST_KEYS) if isinstance(out, Mapping) else None
 
 
 @dataclass(frozen=True)
@@ -1165,15 +1165,20 @@ PartialSpendExtractor = Callable[[BaseException], Optional[PartialSpend]]
 
 
 def _cost_fields(spent: Union[float, PartialSpend, None]) -> dict:
-    """The ledger fields for an extractor's answer: a bare figure (the original
-    contract), a :class:`PartialSpend`, or ``None`` (``cost_usd`` stays ``None``,
-    as a done row has always recorded it)."""
-    if isinstance(spent, PartialSpend):
-        fields = {"cost_usd": spent.cost_usd}
-        if spent.lower_bound:
-            fields["cost_is_lower_bound"] = True
-        return fields
-    return {"cost_usd": spent}
+    """The ledger fields for an extractor's answer: a :class:`PartialSpend`, a bare
+    figure (the original contract, validated like any other figure), or ``None``
+    (``cost_usd`` stays ``None``, as a done row has always recorded it). An answer
+    that is none of these is flagged rather than read as free."""
+    if spent is None:
+        return {"cost_usd": None}
+    if not isinstance(spent, PartialSpend):
+        spent = _spend_of({"cost_usd": spent}, ("cost_usd",))
+        if spent is None:
+            return {"cost_usd": None, "cost_is_lower_bound": True}
+    fields = {"cost_usd": spent.cost_usd}
+    if spent.lower_bound:
+        fields["cost_is_lower_bound"] = True
+    return fields
 
 
 def _exception_chain(exc: BaseException, *, limit: int = MAX_EXCEPTION_CHAIN):
@@ -1235,19 +1240,24 @@ def partial_spend(
 
 
 def _spend_of(holder, cost_keys: tuple) -> Optional[PartialSpend]:
-    """``holder``'s spend: its first numeric cost key, flagged a lower bound when
-    it says its costs are unknown or the figure is not a finite, non-negative
-    number; ``None`` when it carries nothing about spend at all."""
-    get = holder.get if isinstance(holder, dict) else partial(getattr, holder)
-    unknown = get("has_unknown_costs", False) is True
+    """``holder``'s spend: its first valid cost key, flagged a lower bound when it
+    says its costs are unknown or a figure was not a finite, non-negative number
+    (a bad figure is skipped, not trusted); ``None`` when it carries nothing about
+    spend at all. ``holder`` is an object or a mapping."""
+    get = holder.get if isinstance(holder, Mapping) else partial(getattr, holder)
+    uncertain = get("has_unknown_costs", False) is True
     for key in cost_keys:
         cost = get(key, None)
         if isinstance(cost, bool) or not isinstance(cost, (int, float)):
             continue
-        if not (math.isfinite(cost) and cost >= 0):
-            return PartialSpend(0.0, lower_bound=True)
-        return PartialSpend(float(cost), lower_bound=unknown)
-    return PartialSpend(0.0, lower_bound=True) if unknown else None
+        try:
+            valid = math.isfinite(cost) and cost >= 0
+        except OverflowError:  # an int beyond float range
+            valid = False
+        if valid:
+            return PartialSpend(float(cost), lower_bound=uncertain)
+        uncertain = True
+    return PartialSpend(0.0, lower_bound=True) if uncertain else None
 
 
 #: Characters allowed in the tool slug embedded in a ledger entry id. The tool name in
@@ -1285,8 +1295,10 @@ class MeteringMiddleware(Middleware):
         allow_any_authenticated: permit any token-authenticated caller when no
             ``allowed`` set is given (still gated by ``policy``).
         estimate_cost: optional proposed-cost estimator for forward-looking gating.
-        extract_cost: pull actual ``cost_usd`` from a tool result (default reads
-            ``structured_content['cost_usd']``).
+        extract_cost: pull the spend from a tool result: a figure, ``None`` or a
+            :class:`PartialSpend` (default reads ``cost_usd_actual`` / ``cost_usd``
+            from ``structured_content`` and flags ``has_unknown_costs`` results as
+            ``cost_is_lower_bound``).
         metered_tools: when given, only these tools are gated (others are recorded,
             never denied); ``None`` gates every tool.
         extract_partial_spend: reads what a FAILED call spent off its exception
@@ -1383,12 +1395,21 @@ class MeteringMiddleware(Middleware):
                 exc_info=True,
             )
             return {"cost_is_lower_bound": True}
-        if spent is None:
-            return {}
-        fields = {"cost_usd": spent.cost_usd}
-        if spent.lower_bound:
-            fields["cost_is_lower_bound"] = True
-        return fields
+        return {} if spent is None else _cost_fields(spent)
+
+    def _cost_fields_of(self, result) -> dict:
+        """The ledger fields for a successful call's cost. A broken extractor must
+        not turn a call that ran into an error: it is caught and the row flagged as
+        possibly undercounting rather than read as free."""
+        try:
+            return _cost_fields(self.extract_cost(result))
+        except Exception:  # noqa: BLE001 — never fail a call that succeeded
+            _logger.warning(
+                "enlace_metering: cost extractor failed; "
+                "done row flagged cost_is_lower_bound",
+                exc_info=True,
+            )
+            return {"cost_usd": None, "cost_is_lower_bound": True}
 
     async def on_call_tool(self, context, call_next):
         email = self._authorize()
@@ -1455,7 +1476,7 @@ class MeteringMiddleware(Middleware):
         scrubbed: Optional[BaseException] = None
         try:
             result = await call_next(context)
-            entry.update(_cost_fields(self.extract_cost(result)))
+            entry.update(self._cost_fields_of(result))
             out = getattr(result, "structured_content", None)
             if isinstance(out, dict):
                 for k in ("cache_hit_savings_usd", "characters", "cost_basis"):
