@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "built_at": "2026-11-03T11:25:50Z",
+  "built_at": "2026-12-06T01:07:55Z",
   "package": {
     "name": "enlace_metering",
     "version": "0.0.1",
@@ -9,31 +9,31 @@
   },
   "git": {
     "available": true,
-    "commit": "96b173475c4cf332c587772a078bfa8ec6bcda9d",
-    "short_commit": "96b1734",
+    "commit": "36ee629dc5dfcbbfdf20b1a242883d5c980abdd9",
+    "short_commit": "36ee629",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/i2mint/enlace_metering",
-    "commit_url": "https://github.com/i2mint/enlace_metering/commit/96b173475c4cf332c587772a078bfa8ec6bcda9d",
+    "commit_url": "https://github.com/i2mint/enlace_metering/commit/36ee629dc5dfcbbfdf20b1a242883d5c980abdd9",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "i2mint/enlace_metering",
-    "sha": "96b173475c4cf332c587772a078bfa8ec6bcda9d",
+    "sha": "36ee629dc5dfcbbfdf20b1a242883d5c980abdd9",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "41627232112",
-    "run_url": "https://github.com/i2mint/enlace_metering/actions/runs/41627232112",
+    "run_id": "47591329542",
+    "run_url": "https://github.com/i2mint/enlace_metering/actions/runs/47591329542",
     "server_url": "https://github.com"
   },
   "tools": {
-    "epythet": "0.2.22",
+    "epythet": "0.2.26",
     "sphinx": "9.1.1",
     "docutils": "0.22.4",
-    "python": "3.12.15"
+    "python": "3.12.16"
   },
   "config": {
     "theme": "auto",
@@ -64,7 +64,7 @@
     "relation": "unknown",
     "error": null
   },
-  "reproduce": "git clone https://github.com/i2mint/enlace_metering && cd enlace_metering\ngit checkout 96b173475c4cf332c587772a078bfa8ec6bcda9d\npip install \"epythet==0.2.22\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/i2mint/enlace_metering && cd enlace_metering\ngit checkout 36ee629dc5dfcbbfdf20b1a242883d5c980abdd9\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,
