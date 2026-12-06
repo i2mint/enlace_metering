@@ -43,9 +43,9 @@ import warnings
 import weakref
 from collections import deque
 from contextvars import ContextVar
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from copy import deepcopy
 from functools import lru_cache, partial
 from types import MappingProxyType
 from typing import Any, Callable, Iterable, Mapping, Optional, Union
