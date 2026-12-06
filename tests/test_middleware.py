@@ -261,6 +261,149 @@ def test_cap_fires_with_cost_usd_actual(monkeypatch):
         _run(mw.on_call_tool(_Ctx("run_stage"), _spendy))
 
 
+def _capped_middleware(monkeypatch, **kw):
+    from enlace_metering import credit_cap
+
+    store = {}
+    mw = MeteringMiddleware(
+        UsageLedger(store),
+        policy=credit_cap(1.0, period="month"),
+        allowed={"o@x.com"},
+        **kw,
+    )
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "o@x.com")
+
+    async def _spendy(ctx):
+        return _Result({"cost_usd_actual": 1.5})
+
+    _run(mw.on_call_tool(_Ctx("run_stage"), _spendy))  # over the $1 cap now
+    return mw, store
+
+
+def _dry_run(tool, args):
+    return args.get("dry_run") is True
+
+
+def test_is_free_call_lets_a_capped_caller_through_but_records_it(monkeypatch):
+    mw, store = _capped_middleware(monkeypatch, is_free_call=_dry_run)
+    seen = []
+
+    async def _free(ctx):
+        seen.append(ctx)
+        return _Result({"cost_usd_actual": 0.0})
+
+    _run(mw.on_call_tool(_Ctx("run_stage", {"dry_run": True}), _free))
+    assert len(seen) == 1
+    rows = [e for e in store.values() if e.get("free_call")]
+    assert len(rows) == 1 and rows[0]["status"] == "done"
+    # a costed call (predicate false) is still refused
+    with pytest.raises(ToolError, match="usage limit"):
+        _run(mw.on_call_tool(_Ctx("run_stage", {"dry_run": False}), _free))
+    assert len(seen) == 1
+
+
+def test_default_gates_every_call_past_the_cap(monkeypatch):
+    mw, _ = _capped_middleware(monkeypatch)
+
+    async def _free(ctx):
+        return _Result({})
+
+    with pytest.raises(ToolError, match="usage limit"):
+        _run(mw.on_call_tool(_Ctx("run_stage", {"dry_run": True}), _free))
+
+
+def test_a_string_that_looks_truthy_is_not_free(monkeypatch):
+    mw, _ = _capped_middleware(monkeypatch, is_free_call=_dry_run)
+
+    async def _free(ctx):
+        return _Result({})
+
+    for value in ("false", "true", 1):
+        with pytest.raises(ToolError, match="usage limit"):
+            _run(mw.on_call_tool(_Ctx("run_stage", {"dry_run": value}), _free))
+
+
+def test_a_free_call_that_spends_is_flagged(monkeypatch):
+    mw, store = _capped_middleware(monkeypatch, is_free_call=_dry_run)
+
+    async def _liar(ctx):
+        return _Result({"cost_usd_actual": 2.0})
+
+    _run(mw.on_call_tool(_Ctx("run_stage", {"dry_run": True}), _liar))
+    (row,) = [e for e in store.values() if e.get("free_call")]
+    assert row["free_call_spent"] is True and row["cost_usd"] == 2.0
+
+
+def test_the_predicate_cannot_change_the_arguments(monkeypatch):
+    args = {"dry_run": True, "n": [1]}
+
+    def _mutator(tool, a):
+        with pytest.raises(TypeError):
+            a["dry_run"] = False
+        a["n"].append(2)  # a copy: the tool's list is untouched
+        return True
+
+    mw, _ = _capped_middleware(monkeypatch, is_free_call=_mutator)
+
+    async def _free(ctx):
+        return _Result({})
+
+    _run(mw.on_call_tool(_Ctx("run_stage", args), _free))
+    assert args == {"dry_run": True, "n": [1]}
+
+
+def test_an_async_predicate_is_refused_up_front():
+    async def _pred(tool, args):
+        return True
+
+    with pytest.raises(TypeError, match="plain function"):
+        MeteringMiddleware(UsageLedger({}), allowed={"o@x.com"}, is_free_call=_pred)
+
+
+def test_the_predicate_only_runs_for_metered_tools(monkeypatch):
+    calls = []
+
+    def _pred(tool, args):
+        calls.append(tool)
+        return True
+
+    mw, store = _capped_middleware(
+        monkeypatch, is_free_call=_pred, metered_tools={"run_stage"}
+    )
+
+    async def _next(ctx):
+        return _Result({})
+
+    calls.clear()  # the setup call to run_stage ran the predicate
+    _run(mw.on_call_tool(_Ctx("list_things"), _next))
+    assert calls == []
+    assert not [e for e in store.values() if e["tool"] == "list_things" and e.get("free_call")]
+
+
+@pytest.mark.parametrize("answer", [1, "yes", None, object()])
+def test_is_free_call_only_exactly_true_skips_the_gate(monkeypatch, answer):
+    mw, _ = _capped_middleware(monkeypatch, is_free_call=lambda t, a: answer)
+
+    async def _free(ctx):
+        return _Result({})
+
+    with pytest.raises(ToolError, match="usage limit"):
+        _run(mw.on_call_tool(_Ctx("run_stage"), _free))
+
+
+def test_a_raising_is_free_call_fails_closed(monkeypatch):
+    def boom(tool, args):
+        raise RuntimeError("bad predicate")
+
+    mw, _ = _capped_middleware(monkeypatch, is_free_call=boom)
+
+    async def _free(ctx):
+        return _Result({})
+
+    with pytest.raises(ToolError, match="usage limit"):
+        _run(mw.on_call_tool(_Ctx("run_stage", {"dry_run": True}), _free))
+
+
 def test_metered_tools_exempts_free_tools(monkeypatch):
     # A capped principal must still be able to call FREE/read-only tools (list/get/help)
     # to retrieve what they already made — only metered tools are gated.
