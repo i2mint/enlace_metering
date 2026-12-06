@@ -44,7 +44,7 @@ from collections import deque
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import Any, Callable, Iterable, Mapping, Optional, Union
 from urllib.parse import quote
 
@@ -76,7 +76,7 @@ _CURRENT_EMAIL: ContextVar[Optional[str]] = ContextVar(
 CostEstimator = Callable[[str, Mapping[str, Any]], Optional[float]]
 
 #: Pull the *actual* ``cost_usd`` out of a tool result for the ledger.
-CostExtractor = Callable[[Any], Optional[float]]
+CostExtractor = Callable[[Any], Union[float, "PartialSpend", None]]
 
 #: Attributes an exception may hold its partial spend under, besides carrying it
 #: itself (``exc.cost_usd_actual``): a receipt object with the :data:`COST_KEYS`.
@@ -1127,19 +1127,23 @@ def current_email() -> str:
     return email
 
 
-def _default_extract_cost(result: Any) -> Optional[float]:
-    """Read the actual spend from a tool result's ``structured_content``.
+def _default_extract_cost(result: Any) -> Optional["PartialSpend"]:
+    """Read the spend from a tool result's ``structured_content``.
 
     Tries :data:`COST_KEYS` in order, so it meters connectors that emit either
-    ``cost_usd_actual`` (reelee) or ``cost_usd`` (braidio) with no override.
+    ``cost_usd_actual`` (reelee) or ``cost_usd`` (braidio) with no override. A
+    result that marks its costs unknown (``has_unknown_costs: true``) is a lower
+    bound, even when it reports no figure (``cost_usd_actual=None``), never free.
+
+    >>> class R:
+    ...     structured_content = {"cost_usd_actual": None, "has_unknown_costs": True}
+    >>> _default_extract_cost(R())
+    PartialSpend(cost_usd=0.0, lower_bound=True)
+    >>> _default_extract_cost(type("R", (), {"structured_content": {"cost_usd": 2}})())
+    PartialSpend(cost_usd=2.0, lower_bound=False)
     """
     out = getattr(result, "structured_content", None)
-    if isinstance(out, dict):
-        for key in COST_KEYS:
-            cost = out.get(key)
-            if isinstance(cost, (int, float)):
-                return float(cost)
-    return None
+    return _spend_of(out, COST_KEYS) if isinstance(out, dict) else None
 
 
 @dataclass(frozen=True)
@@ -1158,6 +1162,18 @@ class PartialSpend:
 #: Read a failed call's partial spend off its exception, or ``None`` when it
 #: carries none. Injected as ``MeteringMiddleware(extract_partial_spend=...)``.
 PartialSpendExtractor = Callable[[BaseException], Optional[PartialSpend]]
+
+
+def _cost_fields(spent: Union[float, PartialSpend, None]) -> dict:
+    """The ledger fields for an extractor's answer: a bare figure (the original
+    contract), a :class:`PartialSpend`, or ``None`` (``cost_usd`` stays ``None``,
+    as a done row has always recorded it)."""
+    if isinstance(spent, PartialSpend):
+        fields = {"cost_usd": spent.cost_usd}
+        if spent.lower_bound:
+            fields["cost_is_lower_bound"] = True
+        return fields
+    return {"cost_usd": spent}
 
 
 def _exception_chain(exc: BaseException, *, limit: int = MAX_EXCEPTION_CHAIN):
@@ -1222,9 +1238,10 @@ def _spend_of(holder, cost_keys: tuple) -> Optional[PartialSpend]:
     """``holder``'s spend: its first numeric cost key, flagged a lower bound when
     it says its costs are unknown or the figure is not a finite, non-negative
     number; ``None`` when it carries nothing about spend at all."""
-    unknown = getattr(holder, "has_unknown_costs", False) is True
+    get = holder.get if isinstance(holder, dict) else partial(getattr, holder)
+    unknown = get("has_unknown_costs", False) is True
     for key in cost_keys:
-        cost = getattr(holder, key, None)
+        cost = get(key, None)
         if isinstance(cost, bool) or not isinstance(cost, (int, float)):
             continue
         if not (math.isfinite(cost) and cost >= 0):
@@ -1438,7 +1455,7 @@ class MeteringMiddleware(Middleware):
         scrubbed: Optional[BaseException] = None
         try:
             result = await call_next(context)
-            entry["cost_usd"] = self.extract_cost(result)
+            entry.update(_cost_fields(self.extract_cost(result)))
             out = getattr(result, "structured_content", None)
             if isinstance(out, dict):
                 for k in ("cache_hit_savings_usd", "characters", "cost_basis"):

@@ -143,6 +143,70 @@ def test_default_extract_cost_reads_either_key(monkeypatch):
         assert entry["cost_usd"] == pytest.approx(2.5), key
 
 
+@pytest.mark.parametrize(
+    "content, cost, flagged",
+    [
+        ({"cost_usd_actual": 0.5}, 0.5, False),
+        ({"cost_usd_actual": 0.5, "has_unknown_costs": False}, 0.5, False),
+        ({"cost_usd_actual": 0.5, "has_unknown_costs": True}, 0.5, True),
+        # braidio's spelling of "unpriced": no figure, costs unknown
+        ({"cost_usd_actual": None, "has_unknown_costs": True}, 0.0, True),
+        ({"has_unknown_costs": True}, 0.0, True),
+    ],
+)
+def test_a_done_row_flags_a_result_with_unknown_costs(monkeypatch, content, cost, flagged):
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "o@x.com")
+    store = {}
+    mw = MeteringMiddleware(UsageLedger(store), policy=unlimited(), allowed={"o@x.com"})
+
+    async def _next(ctx):
+        return _Result(content)
+
+    _run(mw.on_call_tool(_Ctx("render"), _next))
+    (entry,) = store.values()
+    assert entry["status"] == "done"
+    assert entry["cost_usd"] == pytest.approx(cost)
+    assert entry.get("cost_is_lower_bound", False) is flagged
+
+
+def test_a_result_without_cost_info_keeps_a_null_cost(monkeypatch):
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "o@x.com")
+    store = {}
+    mw = MeteringMiddleware(UsageLedger(store), policy=unlimited(), allowed={"o@x.com"})
+
+    async def _next(ctx):
+        return _Result({"url": "u"})
+
+    _run(mw.on_call_tool(_Ctx("render"), _next))
+    (entry,) = store.values()
+    assert entry["cost_usd"] is None and "cost_is_lower_bound" not in entry
+
+
+def test_a_custom_extractor_may_return_a_float_or_a_partial_spend(monkeypatch):
+    from enlace_metering.middleware import PartialSpend
+
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "o@x.com")
+    for answer, expected in [
+        (1.5, {"cost_usd": 1.5}),
+        (PartialSpend(2.0, lower_bound=True), {"cost_usd": 2.0, "cost_is_lower_bound": True}),
+    ]:
+        store = {}
+        mw = MeteringMiddleware(
+            UsageLedger(store),
+            policy=unlimited(),
+            allowed={"o@x.com"},
+            extract_cost=lambda result, _a=answer: _a,
+        )
+
+        async def _next(ctx):
+            return _Result({})
+
+        _run(mw.on_call_tool(_Ctx("render"), _next))
+        (entry,) = store.values()
+        assert {k: entry[k] for k in expected} == expected
+        assert ("cost_is_lower_bound" in entry) == ("cost_is_lower_bound" in expected)
+
+
 def test_cap_fires_with_cost_usd_actual(monkeypatch):
     # End-to-end: a capped principal is denied after cost_usd_actual accumulates past
     # the cap (this is exactly what silently failed for reelee before the extractor fix).
