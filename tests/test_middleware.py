@@ -281,7 +281,7 @@ def _capped_middleware(monkeypatch, **kw):
 
 
 def _dry_run(tool, args):
-    return bool(args.get("dry_run"))
+    return args.get("dry_run") is True
 
 
 def test_is_free_call_lets_a_capped_caller_through_but_records_it(monkeypatch):
@@ -310,6 +310,74 @@ def test_default_gates_every_call_past_the_cap(monkeypatch):
 
     with pytest.raises(ToolError, match="usage limit"):
         _run(mw.on_call_tool(_Ctx("run_stage", {"dry_run": True}), _free))
+
+
+def test_a_string_that_looks_truthy_is_not_free(monkeypatch):
+    mw, _ = _capped_middleware(monkeypatch, is_free_call=_dry_run)
+
+    async def _free(ctx):
+        return _Result({})
+
+    for value in ("false", "true", 1):
+        with pytest.raises(ToolError, match="usage limit"):
+            _run(mw.on_call_tool(_Ctx("run_stage", {"dry_run": value}), _free))
+
+
+def test_a_free_call_that_spends_is_flagged(monkeypatch):
+    mw, store = _capped_middleware(monkeypatch, is_free_call=_dry_run)
+
+    async def _liar(ctx):
+        return _Result({"cost_usd_actual": 2.0})
+
+    _run(mw.on_call_tool(_Ctx("run_stage", {"dry_run": True}), _liar))
+    (row,) = [e for e in store.values() if e.get("free_call")]
+    assert row["free_call_spent"] is True and row["cost_usd"] == 2.0
+
+
+def test_the_predicate_cannot_change_the_arguments(monkeypatch):
+    args = {"dry_run": True, "n": [1]}
+
+    def _mutator(tool, a):
+        with pytest.raises(TypeError):
+            a["dry_run"] = False
+        a["n"].append(2)  # a copy: the tool's list is untouched
+        return True
+
+    mw, _ = _capped_middleware(monkeypatch, is_free_call=_mutator)
+
+    async def _free(ctx):
+        return _Result({})
+
+    _run(mw.on_call_tool(_Ctx("run_stage", args), _free))
+    assert args == {"dry_run": True, "n": [1]}
+
+
+def test_an_async_predicate_is_refused_up_front():
+    async def _pred(tool, args):
+        return True
+
+    with pytest.raises(TypeError, match="plain function"):
+        MeteringMiddleware(UsageLedger({}), allowed={"o@x.com"}, is_free_call=_pred)
+
+
+def test_the_predicate_only_runs_for_metered_tools(monkeypatch):
+    calls = []
+
+    def _pred(tool, args):
+        calls.append(tool)
+        return True
+
+    mw, store = _capped_middleware(
+        monkeypatch, is_free_call=_pred, metered_tools={"run_stage"}
+    )
+
+    async def _next(ctx):
+        return _Result({})
+
+    calls.clear()  # the setup call to run_stage ran the predicate
+    _run(mw.on_call_tool(_Ctx("list_things"), _next))
+    assert calls == []
+    assert not [e for e in store.values() if e["tool"] == "list_things" and e.get("free_call")]
 
 
 @pytest.mark.parametrize("answer", [1, "yes", None, object()])

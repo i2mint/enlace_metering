@@ -28,6 +28,7 @@ recorded) by adding the policy gate + a proposed-cost estimate hook.
 
 from __future__ import annotations
 
+import inspect
 import itertools
 import linecache
 import logging
@@ -44,7 +45,9 @@ from collections import deque
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from copy import deepcopy
 from functools import lru_cache, partial
+from types import MappingProxyType
 from typing import Any, Callable, Iterable, Mapping, Optional, Union
 from urllib.parse import quote
 
@@ -77,8 +80,12 @@ CostEstimator = Callable[[str, Mapping[str, Any]], Optional[float]]
 
 #: Says a call is free: ``(tool_name, arguments) -> bool``. Host-supplied (the
 #: middleware learns no tool's semantics). A call it marks free is recorded but not
-#: gated, so a capped caller keeps dry-run previews and zero-cost forms. It must
-#: fail closed: an exception, or any answer other than ``True``, gates the call.
+#: gated by ANY policy (cap, call count, tiers), so a capped caller keeps dry-run
+#: previews and zero-cost forms. It must fail closed: an exception, or any answer
+#: other than ``True``, gates the call. It sees the RAW client arguments, before the
+#: tool's own validation and coercion (``"false"`` becomes ``False`` only later), so
+#: accept only strict JSON values (``args.get("dry_run") is True``), never truthiness.
+#: It gets a read-only copy and must be a plain, synchronous function.
 FreeCallPredicate = Callable[[str, Mapping[str, Any]], bool]
 
 #: Pull the *actual* ``cost_usd`` out of a tool result for the ledger.
@@ -1306,11 +1313,15 @@ class MeteringMiddleware(Middleware):
             from ``structured_content`` and flags ``has_unknown_costs`` results as
             ``cost_is_lower_bound``).
         is_free_call: optional :data:`FreeCallPredicate`; a call it answers ``True``
-            for is recorded (``free_call: true`` on its rows) but never gated, so a
-            capped caller keeps free forms such as dry-run previews. Default ``None``:
-            every metered call is gated. Fails closed (an exception, or an answer
-            other than ``True``, gates the call). Look any schema it needs up
-            server-side; never take it from the client.
+            for is recorded (``free_call: true`` on its rows) but skips every policy
+            (cap, call count, tiers), so a capped caller keeps free forms such as
+            dry-run previews. Default ``None``: every metered call is gated. Fails
+            closed (an exception, an async function, or an answer other than ``True``
+            gates the call). It sees the raw client arguments before the tool's own
+            coercion: accept only strict values (``args.get("dry_run") is True``).
+            Look any schema it needs up server-side; never take it from the client.
+            A free call that then reports a cost is flagged ``free_call_spent`` and
+            logged.
         metered_tools: when given, only these tools are gated (others are recorded,
             never denied); ``None`` gates every tool.
         extract_partial_spend: reads what a FAILED call spent off its exception
@@ -1360,6 +1371,8 @@ class MeteringMiddleware(Middleware):
         # free/read-only tools (list/get/help) to retrieve what they already made.
         # ``None`` gates every tool.
         self.metered_tools = set(metered_tools) if metered_tools is not None else None
+        if is_free_call is not None and inspect.iscoroutinefunction(is_free_call):
+            raise TypeError("is_free_call must be a plain function, not async")
         self.is_free_call = is_free_call
         self.redact: Redactor = redact or redact_secrets
         if redact_logs:
@@ -1442,11 +1455,17 @@ class MeteringMiddleware(Middleware):
 
     def _is_free(self, tool, args) -> bool:
         """Whether the host's predicate marks this call free. Fails closed: only an
-        answer of exactly ``True`` skips the gate; an exception is logged and gates."""
+        answer of exactly ``True`` skips the gate; an exception, an awaitable or the
+        arguments not being copyable gate the call. The predicate sees a read-only
+        deep copy, so it cannot change what the tool then receives."""
         if self.is_free_call is None:
             return False
         try:
-            return self.is_free_call(tool, args) is True
+            answer = self.is_free_call(tool, MappingProxyType(deepcopy(dict(args))))
+            if inspect.isawaitable(answer):
+                getattr(answer, "close", lambda: None)()
+                raise TypeError("is_free_call must be a plain function, not async")
+            return answer is True
         except Exception:  # noqa: BLE001 — a broken predicate must never open the gate
             _logger.warning(
                 "enlace_metering: is_free_call failed; gating the call", exc_info=True
@@ -1463,8 +1482,9 @@ class MeteringMiddleware(Middleware):
         # makes the gate forward-looking; otherwise the policy blocks on already-
         # accumulated usage.
         proposed = None
-        free = self._is_free(tool, args)
-        if not free and (self.metered_tools is None or tool in self.metered_tools):
+        metered = self.metered_tools is None or tool in self.metered_tools
+        free = metered and self._is_free(tool, args)
+        if metered and not free:
             if self.estimate_cost is not None:
                 try:
                     proposed = self.estimate_cost(tool, args)
@@ -1531,6 +1551,15 @@ class MeteringMiddleware(Middleware):
             if scrubbed is None:
                 raise
         finally:
+            if free and (entry.get("cost_usd") or 0) > 0:
+                # The predicate said free but the call spent: a backstop, not a gate.
+                entry["free_call_spent"] = True
+                _logger.warning(
+                    "enlace_metering: call to %r was marked free by is_free_call "
+                    "but spent %s USD; check the predicate",
+                    tool,
+                    entry["cost_usd"],
+                )
             try:
                 self.ledger.record(entry)
             except Exception:  # noqa: BLE001 — the write-ahead 'started' row is the trace
