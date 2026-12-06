@@ -28,6 +28,7 @@ recorded) by adding the policy gate + a proposed-cost estimate hook.
 
 from __future__ import annotations
 
+import html
 import inspect
 import itertools
 import linecache
@@ -160,15 +161,28 @@ _MAX_RUN = 2**ESCAPE_LAYERS  # backslashes one original backslash can become
 
 
 _LOWER_HEX_ESCAPE = re.compile(r"%[0-9A-F]{2}")
+#: What JavaScript's ``encodeURIComponent`` leaves unencoded beyond the characters
+#: ``urllib.parse.quote`` already keeps.
+_JS_URI_SAFE = "!'()*"
 
 
 def _escape_codes(c: str) -> list[str]:
-    """How an escape writes *c* after its backslashes: named (``n``) or hex."""
+    """How an escape writes *c* after its backslashes: named (``n``), hex (``x01``,
+    ``u00e9``), octal (``042``) or, outside the Basic Multilingual Plane, as the JSON
+    surrogate pair (``ud83d`` + backslashes + ``ude00``)."""
     code = ord(c)
     codes = [_NAMED_ESCAPES[c]] if c in _NAMED_ESCAPES else []
     if code < 0x100:
         codes.append(f"x(?i:{code:02x})")
-    codes.append(f"u(?i:{code:04x})" if code < 0x10000 else f"U(?i:{code:08x})")
+        codes.append(f"{code:03o}")
+    if code < 0x10000:
+        codes.append(f"u(?i:{code:04x})")
+    else:
+        codes.append(f"U(?i:{code:08x})")
+        pair = code - 0x10000
+        high, low = 0xD800 + (pair >> 10), 0xDC00 + (pair & 0x3FF)
+        # the second escape of the pair is as deeply escaped as the first
+        codes.append(rf"u(?i:{high:04x})\\{{1,{_MAX_RUN}}}u(?i:{low:04x})")
     return codes
 
 
@@ -203,9 +217,10 @@ def escape_tolerant_pattern(secret: str) -> re.Pattern:
     layer by layer always misses the next one, so this matches every layer at
     once. Every backslash run is bounded and owned by one atom (:func:`_atom`),
     so the match cannot backtrack super-linearly however many backslashes the
-    text holds. Not matched: a character outside the Basic Multilingual Plane
-    written as a JSON surrogate pair, and a backslash of the secret written as a
-    hex code (``\x5c``), which neither ``repr()`` nor JSON produces.
+    text holds. A character may be written as a named, hex, octal or unicode
+    escape, or (outside the Basic Multilingual Plane) as a JSON surrogate pair.
+    Not matched: a backslash of the secret written as a hex code (``\x5c``),
+    which neither ``repr()`` nor JSON produces.
 
     >>> p = escape_tolerant_pattern('pa"ss/wd')
     >>> [bool(p.search(t)) for t in ('pa"ss/wd', r'"pa\"ss\/wd"', r"'pa\\\"ss/wd'")]
@@ -335,13 +350,21 @@ def _register_inflight(pairs: Iterable[tuple[str, str]], delta: int) -> None:
 
 
 def _variants(value: str) -> Iterable[str]:
-    """The forms a provider may quote a secret in: as is, URL-encoded, and each
+    """The forms a provider may quote a secret in: as is, URL-encoded (Python's
+    ``quote`` and JavaScript's ``encodeURIComponent``, which leaves ``!'()*``
+    alone), as the repr of its UTF-8 bytes, HTML-escaped (once or twice), and each
     ``:``-separated part (fal keys are ``id:secret``). Each is matched however it
     was escaped (:func:`escape_tolerant_pattern`)."""
     yield value
-    encoded = quote(value, safe="")
-    yield encoded
-    yield _LOWER_HEX_ESCAPE.sub(lambda m: m.group().lower(), encoded)
+    for encoded in (quote(value, safe=""), quote(value, safe=_JS_URI_SAFE)):
+        yield encoded
+        yield _LOWER_HEX_ESCAPE.sub(lambda m: m.group().lower(), encoded)
+    if not value.isascii():  # an error built from ``resp.content!r``: its repr form
+        yield repr(value.encode())[2:-1]
+    once = html.escape(value)
+    yield once
+    yield once.replace("&#x27;", "&#39;")
+    yield html.escape(once)
     yield from value.split(":")
 
 
