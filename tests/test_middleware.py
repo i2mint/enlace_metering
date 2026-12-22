@@ -11,7 +11,12 @@ pytest.importorskip("fastmcp")
 
 from fastmcp.exceptions import ToolError  # noqa: E402
 
-from enlace_metering import UsageLedger, credit_cap, unlimited  # noqa: E402
+from enlace_metering import (  # noqa: E402
+    UsageLedger,
+    credit_cap,
+    prepaid_balance,
+    unlimited,
+)
 from enlace_metering import middleware as mw_mod  # noqa: E402
 from enlace_metering.middleware import MeteringMiddleware  # noqa: E402
 
@@ -160,7 +165,9 @@ def test_default_extract_cost_reads_either_key(monkeypatch):
         ({"cost_usd": True}, None, False),
     ],
 )
-def test_a_done_row_flags_a_result_with_unknown_costs(monkeypatch, content, cost, flagged):
+def test_a_done_row_flags_a_result_with_unknown_costs(
+    monkeypatch, content, cost, flagged
+):
     monkeypatch.setattr(mw_mod, "token_email", lambda: "o@x.com")
     store = {}
     mw = MeteringMiddleware(UsageLedger(store), policy=unlimited(), allowed={"o@x.com"})
@@ -223,7 +230,10 @@ def test_a_custom_extractor_may_return_a_float_or_a_partial_spend(monkeypatch):
         (float("nan"), {"cost_usd": 0.0, "cost_is_lower_bound": True}),
         ("0.3", {"cost_usd": None, "cost_is_lower_bound": True}),
         (None, {"cost_usd": None}),
-        (PartialSpend(2.0, lower_bound=True), {"cost_usd": 2.0, "cost_is_lower_bound": True}),
+        (
+            PartialSpend(2.0, lower_bound=True),
+            {"cost_usd": 2.0, "cost_is_lower_bound": True},
+        ),
     ]:
         store = {}
         mw = MeteringMiddleware(
@@ -377,7 +387,9 @@ def test_the_predicate_only_runs_for_metered_tools(monkeypatch):
     calls.clear()  # the setup call to run_stage ran the predicate
     _run(mw.on_call_tool(_Ctx("list_things"), _next))
     assert calls == []
-    assert not [e for e in store.values() if e["tool"] == "list_things" and e.get("free_call")]
+    assert not [
+        e for e in store.values() if e["tool"] == "list_things" and e.get("free_call")
+    ]
 
 
 @pytest.mark.parametrize("answer", [1, "yes", None, object()])
@@ -1241,3 +1253,28 @@ def test_carriers_are_injectable():
     err.bill = _Receipt(0.1)
     assert mw_mod.partial_spend(err) is None
     assert mw_mod.partial_spend(err, carriers=("bill",)).cost_usd == 0.1
+
+
+def test_a_prepaid_balance_counts_a_tool_under_way(monkeypatch):
+    """Or what the running call will cost could be sold a second time meanwhile."""
+    ledger = UsageLedger({})
+    left = prepaid_balance(ledger, lambda who: 5.0)
+    mw = MeteringMiddleware(
+        ledger,
+        policy=unlimited(),
+        allowed={"owner@x.com"},
+        estimate_cost=lambda tool, args: 4.9 if tool == "render" else None,
+    )
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+    meanwhile = []
+
+    async def _look(ctx):
+        meanwhile.append(left("owner@x.com"))
+        return _Result({"cost_usd": 1.25})
+
+    _run(mw.on_call_tool(_Ctx("render"), _look))
+    assert meanwhile == [pytest.approx(0.1)]
+    assert left("owner@x.com") == pytest.approx(3.75)  # its real cost replaced that
+    _run(mw.on_call_tool(_Ctx("other"), _look))  # no estimate: it counts at its end
+    assert meanwhile[1:] == [pytest.approx(3.75)]
+    assert left("owner@x.com") == pytest.approx(2.5)

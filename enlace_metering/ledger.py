@@ -124,6 +124,7 @@ class UsageLedger:
         since: datetime,
         *,
         lower_bound_at_proposed: bool = False,
+        started_at_proposed: bool = False,
     ) -> float:
         """Total ``cost_usd`` across the principal's entries at/after ``since``.
 
@@ -131,7 +132,9 @@ class UsageLedger:
         cost is unknown) counts at its recorded ``cost_usd`` (often 0.0 or ``None``),
         so a cap under-counts it. With ``lower_bound_at_proposed=True`` such a row
         counts at ``max(recorded cost, proposed_cost_usd)`` when the call carried a
-        finite ``proposed_cost_usd`` estimate. The default leaves the sum unchanged.
+        finite ``proposed_cost_usd`` estimate. With ``started_at_proposed=True`` so does
+        a call under way (``status`` is ``"started"``), whose row has no cost yet. The
+        defaults leave the sum unchanged.
         """
         since = _as_utc(since)
         since_month = since.strftime("%Y-%m")
@@ -140,7 +143,10 @@ class UsageLedger:
             ts = _entry_ts(entry)
             if ts is None or ts >= since:
                 cost = _money(entry.get("cost_usd"))
-                if lower_bound_at_proposed and entry.get("cost_is_lower_bound") is True:
+                unknown = (
+                    lower_bound_at_proposed and entry.get("cost_is_lower_bound") is True
+                ) or (started_at_proposed and entry.get("status") == "started")
+                if unknown:
                     proposed = _money(entry.get("proposed_cost_usd"))
                     if proposed is not None:
                         cost = proposed if cost is None else max(cost, proposed)

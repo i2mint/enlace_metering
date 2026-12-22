@@ -610,18 +610,29 @@ def prepaid_balance(
 ) -> Callable[[str], float]:
     """What is left of the USD *granted* to a principal once the ledger's rows are paid.
 
-    The ledger is the only record of what was spent, calls under way included. All of the
-    person's rows are read each time: with thousands of them, keep a total of your own and
-    give that as the balance.
+    The ledger is the only record of what was spent. Calls under way are included at what
+    they were expected to cost: a tool of :class:`MeteringMiddleware` too, when it was given
+    an ``estimate_cost`` (without one it counts once it has ended). All of the person's
+    rows are read each time: with thousands of them, keep a total of your own and give
+    that as the balance.
 
     >>> ledger = UsageLedger({})
     >>> row = {"principal": "ann", "month": "2026-01", "id": "1"}
     >>> _ = ledger.record({**row, "ts": "2026-01-02T00:00:00+00:00", "cost_usd": 2.0})
     >>> prepaid_balance(ledger, {"ann": 5.0}.__getitem__)("ann")
     3.0
+    >>> _ = ledger.record({**row, "id": "2", "ts": "2026-01-02T00:00:01+00:00",
+    ...                    "status": "started", "proposed_cost_usd": 1.0})
+    >>> prepaid_balance(ledger, {"ann": 5.0}.__getitem__)("ann")
+    2.0
     """
     ever = datetime(1970, 1, 1, tzinfo=timezone.utc)
-    return lambda principal: granted(principal) - ledger.spend_since(principal, ever)
+
+    def left(principal: str) -> float:
+        spent = ledger.spend_since(principal, ever, started_at_proposed=True)
+        return granted(principal) - spent
+
+    return left
 
 
 def most_tokens(text: str) -> int:
@@ -736,7 +747,9 @@ class MeteredModel:
             ``max_output_tokens`` are set by this class: an async generator of text, and
             of :class:`Usage` whenever the provider tells it. It must keep to that
             ``max_output_tokens``, which the credit was checked for. It refuses with
-            :class:`FuelRefused`; any other error is ``failed``, its words kept here.
+            :class:`FuelRefused`; any other error is ``failed``, its words kept here. An
+            error before any text or ``Usage`` costs the person nothing: if your provider
+            bills you for such a call, yield its ``Usage`` before you raise.
         price: ``(model, Usage) -> USD``. It must not fall when either count grows.
         models: the models a page may name; the first is used for any other name.
         policy: a :data:`~enlace_metering.policy.GatePolicy` over the most the call can
