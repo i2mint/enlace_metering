@@ -280,6 +280,20 @@ def test_the_listing_of_one_person_s_rows_is_given_never_guessed():
     assert ledger.spend_since("ANN", SINCE) == 1.0 and asked == ["ann/"]
 
 
+def test_a_listing_of_other_keys_is_refused_at_the_first_row():
+    """Before any row that nobody would see could be spent past."""
+    store = {}
+    for listing in (
+        lambda prefix: [f"ledger/{key}" for key in store],
+        lambda prefix: [key.removeprefix(prefix) for key in store],
+        lambda prefix: iter(()),
+    ):
+        ledger = UsageLedger(store, keys_under=listing)
+        for _ in range(2):  # not only the first time
+            with pytest.raises(ValueError, match="this very store"):
+                ledger.record(_entry("ann", "1", cost=50.0))
+
+
 def test_a_row_corrected_while_it_is_read_is_read_again():
     class Slow(dict):
         def __getitem__(self, key):

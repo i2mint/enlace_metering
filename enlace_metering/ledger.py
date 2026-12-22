@@ -97,6 +97,10 @@ _ASKED = (
 )
 
 
+#: Held for a moment, to remember a row only if none was written since it was read.
+_remembering = threading.Lock()
+
+
 @dataclass(frozen=True)
 class UsageLedger:
     """Append/overwrite usage ledger over an injected ``MutableMapping``.
@@ -110,16 +114,18 @@ class UsageLedger:
 
     With ``remember_settled=True``, a row that says ``done`` or ``error`` is read from the
     store once by this object, so that a question about thousands of rows lists their
-    names and reads only the new ones. Rows of other processes are seen as before. What is
+    names and reads only the new ones (and those of calls given up for lost, which may
+    end after all). Rows of other processes are seen as before. What is
     not seen is a settled row that something else than this object changes later: leave it
     off when you correct rows in place. A row that is removed counts no more, either way.
-    It keeps some 200 bytes for each row it has read, until this object goes.
+    It keeps some 500 bytes for each row it has read, until this object goes.
 
     ``keys_under`` lists the store's keys that start with ``{principal}/``, for a store
     that can do so without going through everybody's: ``UsageLedger(store,
-    keys_under=store.keys_under)``. It is never looked for on the store: a wrapper may
-    pass on the one of the store inside it, whose keys are others, and rows that are not
-    seen are not counted.
+    keys_under=store.keys_under)``. It must give the keys of *store* itself. A wrapper
+    that changes the keys may pass on the listing of the store inside it, whose keys are
+    others, and rows that are not seen are not counted: so it is never looked for on the
+    store, and the first ``record`` raises when the listing does not have its row.
     """
 
     store: MutableMapping
@@ -128,6 +134,9 @@ class UsageLedger:
     _settled: dict = field(default_factory=dict, init=False, repr=False, compare=False)
     _last_write: list = field(
         default_factory=lambda: [None], init=False, repr=False, compare=False
+    )
+    _listing_seen: list = field(
+        default_factory=list, init=False, repr=False, compare=False
     )
 
     def record(self, entry: dict) -> str:
@@ -139,8 +148,16 @@ class UsageLedger:
             # A copy: what the caller does to its row next is not recorded yet.
             self.store[key] = dict(entry)
         finally:  # whatever the store has now, it is to be read again
-            self._last_write[0] = object()
-            self._settled.pop(key, None)
+            with _remembering:
+                self._last_write[0] = object()
+                self._settled.pop(key, None)
+        if self.keys_under and not self._listing_seen:
+            if key not in self.keys_under(f"{principal}/"):
+                raise ValueError(
+                    f"keys_under does not list {key!r}, which was just written: give "
+                    "the listing of this very store, or none"
+                )
+            self._listing_seen.append(True)
         return key
 
     def _entry(self, key: str) -> dict:
@@ -156,9 +173,9 @@ class UsageLedger:
             and entry.get("status") in ("done", "error")
             and entry.get("error") != ABANDONED
         ):
-            self._settled[key] = {k: entry[k] for k in _ASKED if k in entry}
-            if self._last_write[0] is not last_write:  # perhaps of this row
-                self._settled.pop(key, None)
+            with _remembering:
+                if self._last_write[0] is last_write:  # else perhaps of this row
+                    self._settled[key] = {k: entry[k] for k in _ASKED if k in entry}
         return entry
 
     def _entries_for(
