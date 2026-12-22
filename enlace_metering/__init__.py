@@ -12,6 +12,8 @@ research + sources are in the README):
   over any ``MutableMapping`` (a ``dol`` store in prod → grows to blob storage untouched).
 - :mod:`~enlace_metering.middleware` — the FastMCP glue (needs the ``[mcp]`` extra) tying
   identity → gate → write-ahead ledger, fail-closed.
+- :mod:`~enlace_metering.fuel` — model calls sold as credits: an ASGI endpoint speaking
+  the public wire ``fuel/1``, gated and recorded by the two above. No dependency.
 
 The core (policy + ledger) is **dependency-free**; the middleware is imported lazily,
 so ``import enlace_metering`` never requires ``fastmcp``.
@@ -37,7 +39,8 @@ from .policy import (
 )
 
 #: Middleware symbols live behind the ``[mcp]`` extra (they import ``fastmcp``); expose
-#: them lazily so ``import enlace_metering`` (policy + ledger) stays dependency-free.
+#: them lazily so ``import enlace_metering`` (policy + ledger) stays dependency-free. The
+#: fuel endpoint needs nothing, and is loaded when asked for like them.
 _LAZY = {
     "MeteringMiddleware": "enlace_metering.middleware",
     "token_email": "enlace_metering.middleware",
@@ -61,11 +64,16 @@ _LAZY = {
     "request_secret_redactor": "enlace_metering.middleware",
     "redact_request_secrets": "enlace_metering.middleware",
     "SECRET_HEADER_PATTERN": "enlace_metering.middleware",
+    "mk_fuel_proxy": "enlace_metering.fuel",
+    "fuel_app": "enlace_metering.fuel",
+    "MeteredModel": "enlace_metering.fuel",
+    "prepaid_balance": "enlace_metering.fuel",
+    "settle_abandoned": "enlace_metering.fuel",
 }
 
 
 def __getattr__(name: str):
-    """Lazily import the ``[mcp]`` middleware symbols on first access (PEP 562)."""
+    """Import the middleware's and the fuel endpoint's symbols on first access (PEP 562)."""
     module = _LAZY.get(name)
     if module is None:
         raise AttributeError(f"module 'enlace_metering' has no attribute {name!r}")
@@ -97,6 +105,6 @@ __all__ = [
     "UsageLedger",
     "safe_principal",
     "safe_key_component",
-    # middleware (lazy, [mcp])
+    # middleware (lazy, [mcp]) and fuel (lazy)
     *_LAZY.keys(),
 ]

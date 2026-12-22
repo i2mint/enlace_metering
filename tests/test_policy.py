@@ -83,7 +83,8 @@ def test_rolling_window_calls_asks_for_the_trailing_window():
 
 
 @pytest.mark.parametrize(
-    "kw", [dict(max_calls=-1, window=timedelta(1)), dict(max_calls=1, window=timedelta(0))]
+    "kw",
+    [dict(max_calls=-1, window=timedelta(1)), dict(max_calls=1, window=timedelta(0))],
 )
 def test_rolling_window_calls_validates(kw):
     with pytest.raises(ValueError):
@@ -101,8 +102,13 @@ def test_rolling_window_calls_with_a_real_ledger_and_a_fake_clock():
         decision = cap(req)
         if decision.allow:  # the middleware records a row once a call is allowed
             ledger.record(
-                {"id": f"{at.isoformat()}-{principal}", "principal": principal,
-                 "month": at.strftime("%Y-%m"), "ts": at.isoformat(), "tool": "t"}
+                {
+                    "id": f"{at.isoformat()}-{principal}",
+                    "principal": principal,
+                    "month": at.strftime("%Y-%m"),
+                    "ts": at.isoformat(),
+                    "tool": "t",
+                }
             )
         return decision.allow
 
@@ -200,3 +206,18 @@ def test_a_two_argument_usage_query_still_works_by_default():
     assert P.credit_cap(10.0)(req).allow is True
     with pytest.raises(TypeError):
         P.credit_cap(10.0, lower_bound_at_proposed=True)(req)
+
+
+@pytest.mark.parametrize(
+    "policy", [P.credit_cap(1.0), P.rolling_window_cap(1.0, window=timedelta(days=1))]
+)
+def test_a_call_dearer_than_the_whole_cap_is_told_so(policy):
+    """Trying again later would not help, which is what ``call_too_large`` says."""
+    for spend, proposed, too_large in (
+        (0, 1.5, True),
+        (0.8, 0.5, False),
+        (1, 0, False),
+    ):
+        decision = policy(_req(spend=spend, proposed=proposed))
+        assert (decision.allow, decision.call_too_large) == (False, too_large)
+    assert policy(_req(spend=0, proposed=1.0)).allow

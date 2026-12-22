@@ -53,12 +53,16 @@ class UsageQuery(Protocol):
 class Decision:
     """A gate outcome. ``allow`` is the verdict; ``reason`` is a human-facing
     explanation (surfaced to the caller on denial, and useful as a remaining-budget
-    note on approval). ``remaining_usd`` is set by cap policies when meaningful.
+    note on approval). ``remaining_usd`` is set by cap policies when meaningful,
+    ``call_too_large`` by one that will refuse this call whenever it is made, and
+    ``no_credit`` by one that will refuse it until credit is bought.
     """
 
     allow: bool
     reason: str = ""
     remaining_usd: Optional[float] = None
+    call_too_large: bool = False
+    no_credit: bool = False
 
     def __bool__(self) -> bool:  # so `if policy(req): ...` reads naturally
         return self.allow
@@ -88,7 +92,9 @@ class GateRequest:
 GatePolicy = Callable[[GateRequest], Decision]
 
 
-def _spent(request: "GateRequest", since: datetime, lower_bound_at_proposed: bool) -> float:
+def _spent(
+    request: "GateRequest", since: datetime, lower_bound_at_proposed: bool
+) -> float:
     """The principal's spend since ``since``; the extra keyword goes to the ledger only
     when the policy opted in (so a plain two-argument ``UsageQuery`` still works)."""
     if lower_bound_at_proposed:
@@ -165,6 +171,7 @@ def credit_cap(
                 f"{period}ly credit cap of ${usd_per_period:.2f} reached "
                 f"(spent ${spent:.2f} this {period})",
                 remaining_usd=remaining,
+                call_too_large=proposed > usd_per_period,
             )
         return Decision(
             True,
@@ -206,6 +213,7 @@ def rolling_window_cap(
                 f"rolling-window cap of ${usd:.2f} / {window} reached "
                 f"(spent ${spent:.2f} in the last {window})",
                 remaining_usd=remaining,
+                call_too_large=proposed > usd,
             )
         return Decision(
             True,
@@ -233,6 +241,7 @@ def per_call_cap(usd: float) -> GatePolicy:
                 False,
                 f"this call's estimated ${proposed:.2f} exceeds the "
                 f"per-call cap of ${usd:.2f}",
+                call_too_large=True,
             )
         return Decision(True, f"within the ${usd:.2f} per-call cap")
 
@@ -287,7 +296,8 @@ def rolling_window_calls(max_calls: int, *, window: timedelta) -> GatePolicy:
                 f"({count} in the last {window})",
             )
         return Decision(
-            True, f"{max_calls - count} of {max_calls} calls left in this {window} window"
+            True,
+            f"{max_calls - count} of {max_calls} calls left in this {window} window",
         )
 
     return policy
@@ -311,6 +321,7 @@ def balance_gate(get_balance: Callable[[str], float]) -> GatePolicy:
                 f"insufficient credit: balance ${balance:.2f}"
                 + (f", need ${need:.2f}" if need else ""),
                 remaining_usd=max(0.0, balance),
+                no_credit=True,
             )
         return Decision(True, f"${balance:.2f} credit remaining", remaining_usd=balance)
 
