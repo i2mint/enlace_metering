@@ -28,6 +28,7 @@ recorded) by adding the policy gate + a proposed-cost estimate hook.
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import itertools
 import linecache
@@ -54,10 +55,14 @@ from urllib.parse import quote
 from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware
 
-from .ledger import UsageLedger, safe_principal
+from .ledger import UsageLedger, _money, lock_of, safe_principal
 from .policy import GatePolicy, GateRequest, unlimited
 
 _logger = logging.getLogger(__name__)
+
+_NO_LEDGER = "usage ledger unavailable; refusing to run to avoid untracked spend"
+#: How often a call looks whether it is its turn to be checked, in seconds.
+_TURN_POLL_S = 0.005
 
 #: Cost keys to look for in a tool result's ``structured_content``, in priority order.
 #: Connectors emit different names for the ACTUAL spend of a call (braidio: ``cost_usd``;
@@ -1344,6 +1349,17 @@ def _tool_slug(tool: Optional[str]) -> str:
     ]
 
 
+def _of_cancelled(told: dict, proposed: Optional[float]) -> dict:
+    """The ledger fields of a cancelled call: what it *told*, when that is all of it, or
+    else its estimate, or cancelling in time would be a way not to pay."""
+    cost = _money(told.get("cost_usd"))
+    if cost is not None and not told.get("cost_is_lower_bound"):
+        return told
+    known = [c for c in (cost, _money(proposed)) if c is not None]
+    most = {"cost_usd": max(0.0, *known)} if known else {}
+    return {**told, **most, "cost_is_lower_bound": True}
+
+
 class MeteringMiddleware(Middleware):
     """FastMCP middleware: authorize the caller, gate on usage policy, meter the call.
 
@@ -1487,6 +1503,24 @@ class MeteringMiddleware(Middleware):
             )
             return {"cost_usd": None, "cost_is_lower_bound": True}
 
+    async def _its_turn(self, principal: str) -> threading.RLock:
+        """The lock on the rows of *principal*, held. The loop goes on meanwhile."""
+        try:
+            lock = lock_of(self.ledger, principal)
+        except Exception as exc:  # noqa: BLE001 — a store that connects when asked for
+            raise ToolError(_NO_LEDGER) from exc
+        while not lock.acquire(blocking=False):
+            await asyncio.sleep(_TURN_POLL_S)
+        return lock
+
+    def _write_ahead(self, entry: dict) -> None:
+        """Record that the call starts, or refuse it: a costed call must never spend on a
+        shared key with no recoverable trace."""
+        try:
+            self.ledger.record(entry)
+        except Exception as exc:  # noqa: BLE001
+            raise ToolError(_NO_LEDGER) from exc
+
     async def on_call_tool(self, context, call_next):
         email = self._authorize()
         token = _CURRENT_EMAIL.set(email)
@@ -1539,17 +1573,6 @@ class MeteringMiddleware(Middleware):
                     proposed = self.estimate_cost(tool, args)
                 except Exception:  # noqa: BLE001 — a bad estimate must not crash the gate
                     proposed = None
-            decision = self.policy(
-                GateRequest(
-                    principal=email,
-                    ledger=self.ledger,
-                    now=now,
-                    proposed_cost_usd=proposed,
-                    tool=tool,
-                )
-            )
-            if not decision.allow:
-                raise ToolError(f"usage limit reached: {decision.reason}")
 
         t0 = time.time_ns()
         entry = {
@@ -1563,14 +1586,25 @@ class MeteringMiddleware(Middleware):
         }
         if free:
             entry["free_call"] = True
-        # Write-ahead: refuse if we can't even record that it started — a costed call
-        # must never spend on a shared key with no recoverable trace.
-        try:
-            self.ledger.record(entry)
-        except Exception as exc:  # noqa: BLE001
-            raise ToolError(
-                "usage ledger unavailable; refusing to run to avoid untracked spend"
-            ) from exc
+        if metered and not free:
+            turn = await self._its_turn(email)
+            try:  # one step, with no await: calls side by side see each other
+                decision = self.policy(
+                    GateRequest(
+                        principal=email,
+                        ledger=self.ledger,
+                        now=now,
+                        proposed_cost_usd=proposed,
+                        tool=tool,
+                    )
+                )
+                if not decision.allow:
+                    raise ToolError(f"usage limit reached: {decision.reason}")
+                self._write_ahead(entry)
+            finally:
+                turn.release()
+        else:
+            self._write_ahead(entry)
 
         scrubbed: Optional[BaseException] = None
         try:
@@ -1599,6 +1633,11 @@ class MeteringMiddleware(Middleware):
             scrubbed = _scrubbed_exception(exc, self.redact)
             if scrubbed is None:
                 raise
+        except BaseException as exc:  # cancelled: it has ended, at a cost nobody told
+            entry.update(status="error", error=type(exc).__name__)
+            entry.update(_of_cancelled(self._partial_spend_fields(exc), proposed))
+            entry["elapsed_s"] = (time.time_ns() - t0) / 1e9
+            raise
         finally:
             if free and (entry.get("cost_usd") or 0) > 0:
                 # The predicate said free but the call spent: a backstop, not a gate.

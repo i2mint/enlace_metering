@@ -15,6 +15,9 @@ a hostile identity nor a hostile operation name can escape the ledger prefix.
 from __future__ import annotations
 
 import math
+import threading
+import weakref
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Iterator, MutableMapping, Optional
@@ -124,6 +127,7 @@ class UsageLedger:
         since: datetime,
         *,
         lower_bound_at_proposed: bool = False,
+        started_at_proposed: bool = False,
     ) -> float:
         """Total ``cost_usd`` across the principal's entries at/after ``since``.
 
@@ -131,7 +135,9 @@ class UsageLedger:
         cost is unknown) counts at its recorded ``cost_usd`` (often 0.0 or ``None``),
         so a cap under-counts it. With ``lower_bound_at_proposed=True`` such a row
         counts at ``max(recorded cost, proposed_cost_usd)`` when the call carried a
-        finite ``proposed_cost_usd`` estimate. The default leaves the sum unchanged.
+        finite ``proposed_cost_usd`` estimate. With ``started_at_proposed=True`` so does
+        a call under way (``status`` is ``"started"``), whose row has no cost yet. An
+        estimate below nothing counts as nothing. The defaults leave the sum unchanged.
         """
         since = _as_utc(since)
         since_month = since.strftime("%Y-%m")
@@ -140,9 +146,13 @@ class UsageLedger:
             ts = _entry_ts(entry)
             if ts is None or ts >= since:
                 cost = _money(entry.get("cost_usd"))
-                if lower_bound_at_proposed and entry.get("cost_is_lower_bound") is True:
+                unknown = (
+                    lower_bound_at_proposed and entry.get("cost_is_lower_bound") is True
+                ) or (started_at_proposed and entry.get("status") == "started")
+                if unknown:
                     proposed = _money(entry.get("proposed_cost_usd"))
                     if proposed is not None:
+                        proposed = max(proposed, 0.0)
                         cost = proposed if cost is None else max(cost, proposed)
                 if cost is not None:
                     total += cost
@@ -161,3 +171,25 @@ class UsageLedger:
 
 
 __all__ = ["UsageLedger", "safe_principal", "safe_key_component"]
+
+
+_locks: "weakref.WeakValueDictionary" = weakref.WeakValueDictionary()
+_finding_a_lock = threading.Lock()
+
+
+def lock_of(ledger: UsageLedger, principal: str) -> threading.RLock:
+    """The lock on the rows of *principal*, the same for whoever asks on this store in
+    this process: with it, a check and the row it lets in are one step, for tools and AI
+    calls alike. Its holder may need the event loop (a balance that asks an async client),
+    so never block the loop on it: try, and sleep in between."""
+    store = getattr(ledger, "store", ledger)
+    with _finding_a_lock:
+        key = id(store), str(principal).lower()
+        return _locks.setdefault(key, threading.RLock())
+
+
+@contextmanager
+def one_at_a_time(ledger: UsageLedger, principal: str) -> Iterator[None]:
+    """Hold :func:`lock_of`, waiting for it: from a worker thread only."""
+    with lock_of(ledger, principal):
+        yield

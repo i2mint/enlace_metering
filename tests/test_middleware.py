@@ -3,7 +3,9 @@
 import asyncio
 import json
 import sys
-from datetime import datetime, timezone
+import threading
+import time
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -11,8 +13,16 @@ pytest.importorskip("fastmcp")
 
 from fastmcp.exceptions import ToolError  # noqa: E402
 
-from enlace_metering import UsageLedger, credit_cap, unlimited  # noqa: E402
+from enlace_metering import (  # noqa: E402
+    Decision,
+    UsageLedger,
+    credit_cap,
+    prepaid_balance,
+    settle_abandoned,
+    unlimited,
+)
 from enlace_metering import middleware as mw_mod  # noqa: E402
+from enlace_metering.ledger import one_at_a_time  # noqa: E402
 from enlace_metering.middleware import MeteringMiddleware  # noqa: E402
 
 
@@ -160,7 +170,9 @@ def test_default_extract_cost_reads_either_key(monkeypatch):
         ({"cost_usd": True}, None, False),
     ],
 )
-def test_a_done_row_flags_a_result_with_unknown_costs(monkeypatch, content, cost, flagged):
+def test_a_done_row_flags_a_result_with_unknown_costs(
+    monkeypatch, content, cost, flagged
+):
     monkeypatch.setattr(mw_mod, "token_email", lambda: "o@x.com")
     store = {}
     mw = MeteringMiddleware(UsageLedger(store), policy=unlimited(), allowed={"o@x.com"})
@@ -223,7 +235,10 @@ def test_a_custom_extractor_may_return_a_float_or_a_partial_spend(monkeypatch):
         (float("nan"), {"cost_usd": 0.0, "cost_is_lower_bound": True}),
         ("0.3", {"cost_usd": None, "cost_is_lower_bound": True}),
         (None, {"cost_usd": None}),
-        (PartialSpend(2.0, lower_bound=True), {"cost_usd": 2.0, "cost_is_lower_bound": True}),
+        (
+            PartialSpend(2.0, lower_bound=True),
+            {"cost_usd": 2.0, "cost_is_lower_bound": True},
+        ),
     ]:
         store = {}
         mw = MeteringMiddleware(
@@ -377,7 +392,9 @@ def test_the_predicate_only_runs_for_metered_tools(monkeypatch):
     calls.clear()  # the setup call to run_stage ran the predicate
     _run(mw.on_call_tool(_Ctx("list_things"), _next))
     assert calls == []
-    assert not [e for e in store.values() if e["tool"] == "list_things" and e.get("free_call")]
+    assert not [
+        e for e in store.values() if e["tool"] == "list_things" and e.get("free_call")
+    ]
 
 
 @pytest.mark.parametrize("answer", [1, "yes", None, object()])
@@ -1241,3 +1258,219 @@ def test_carriers_are_injectable():
     err.bill = _Receipt(0.1)
     assert mw_mod.partial_spend(err) is None
     assert mw_mod.partial_spend(err, carriers=("bill",)).cost_usd == 0.1
+
+
+def test_a_prepaid_balance_counts_a_tool_under_way(monkeypatch):
+    """Or what the running call will cost could be sold a second time meanwhile."""
+    ledger = UsageLedger({})
+    left = prepaid_balance(ledger, lambda who: 5.0)
+    mw = MeteringMiddleware(
+        ledger,
+        policy=unlimited(),
+        allowed={"owner@x.com"},
+        estimate_cost=lambda tool, args: 4.9 if tool == "render" else None,
+    )
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+    meanwhile = []
+
+    async def _look(ctx):
+        meanwhile.append(left("owner@x.com"))
+        return _Result({"cost_usd": 1.25})
+
+    _run(mw.on_call_tool(_Ctx("render"), _look))
+    assert meanwhile == [pytest.approx(0.1)]
+    assert left("owner@x.com") == pytest.approx(3.75)  # its real cost replaced that
+    _run(mw.on_call_tool(_Ctx("other"), _look))  # no estimate: it counts at its end
+    assert meanwhile[1:] == [pytest.approx(3.75)]
+    assert left("owner@x.com") == pytest.approx(2.5)
+
+
+def test_a_cancelled_tool_does_not_stay_under_way(monkeypatch):
+    """Or a prepaid balance would be short of its estimate for good."""
+    store = {}
+    ledger = UsageLedger(store)
+    left = prepaid_balance(ledger, lambda who: 5.0)
+    mw = MeteringMiddleware(
+        ledger,
+        policy=unlimited(),
+        allowed={"owner@x.com"},
+        estimate_cost=lambda tool, args: 3.0,
+    )
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+
+    async def cancel_it():
+        running = asyncio.Event()
+
+        async def _slow(ctx):
+            running.set()
+            await asyncio.sleep(60)
+
+        call = asyncio.create_task(mw.on_call_tool(_Ctx("render"), _slow))
+        await running.wait()
+        during = left("owner@x.com")
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+        return during
+
+    assert _run(cancel_it()) == pytest.approx(2.0)
+    [row] = store.values()
+    assert (row["status"], row["error"]) == ("error", "CancelledError")
+    assert row["cost_is_lower_bound"] is True
+    # nobody told what it cost: cancelling in time is no way not to pay
+    assert left("owner@x.com") == pytest.approx(2.0)
+
+
+def test_a_cancelled_tool_that_told_its_cost_counts_at_it(monkeypatch):
+    store = {}
+    mw = MeteringMiddleware(
+        UsageLedger(store),
+        policy=unlimited(),
+        allowed={"owner@x.com"},
+        estimate_cost=lambda tool, args: 3.0,
+    )
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+
+    async def _told(ctx):
+        stopped = asyncio.CancelledError()
+        stopped.cost_usd = 0.42
+        raise stopped
+
+    with pytest.raises(asyncio.CancelledError):
+        _run(mw.on_call_tool(_Ctx("render"), _told))
+    [row] = store.values()
+    assert row["cost_usd"] == pytest.approx(0.42)
+    assert "cost_is_lower_bound" not in row
+
+
+def test_the_loop_goes_on_while_a_tool_waits_for_its_turn(monkeypatch):
+    """Who holds the turn may need the loop: a balance that asks an async client."""
+    ledger = UsageLedger({})
+    mw = MeteringMiddleware(
+        ledger,
+        policy=unlimited(),
+        allowed={"owner@x.com"},
+        metered_tools={"render"},
+    )
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+
+    async def _next(ctx):
+        return _Result({})
+
+    async def both():
+        loop, held = asyncio.get_running_loop(), threading.Event()
+        free_ran = asyncio.Event()
+
+        def ai_call():
+            with one_at_a_time(ledger, "owner@x.com"):
+                held.set()
+                asyncio.run_coroutine_threadsafe(free_ran.wait(), loop).result(10)
+                return len(ledger.store)
+
+        ai = asyncio.create_task(asyncio.to_thread(ai_call))
+        while not held.is_set():
+            await asyncio.sleep(0.001)
+        tool = asyncio.create_task(mw.on_call_tool(_Ctx("render"), _next))
+        await asyncio.sleep(0.05)
+        await mw.on_call_tool(_Ctx("free"), _next)  # is not checked: waits for nobody
+        assert not tool.done()
+        free_ran.set()
+        seen = await ai
+        await tool
+        return seen
+
+    assert _run(both()) == 1
+    assert len(ledger.store) == 2
+
+
+@pytest.mark.parametrize("told, counts", [(None, 3.0), (0.42, 3.0), (4.0, 4.0)])
+def test_a_cancelled_tool_that_told_half_its_cost_counts_at_its_estimate(
+    monkeypatch, told, counts
+):
+    def extract(exc):
+        if told is None:
+            raise AttributeError("no receipt")
+        return mw_mod.PartialSpend(told, lower_bound=True)
+
+    store = {}
+    mw = MeteringMiddleware(
+        UsageLedger(store),
+        policy=unlimited(),
+        allowed={"owner@x.com"},
+        estimate_cost=lambda tool, args: 3.0,
+        extract_partial_spend=extract,
+    )
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+
+    async def _stopped(ctx):
+        raise asyncio.CancelledError()
+
+    with pytest.raises(asyncio.CancelledError):
+        _run(mw.on_call_tool(_Ctx("render"), _stopped))
+    [row] = store.values()
+    assert row["cost_usd"] == pytest.approx(counts)
+    assert row["cost_is_lower_bound"] is True
+
+
+def test_a_store_that_cannot_be_reached_refuses_in_the_same_words(monkeypatch):
+    class Ledger:
+        @property
+        def store(self):
+            raise ConnectionError("db down: postgres://u:pw@h")
+
+    mw = MeteringMiddleware(Ledger(), policy=unlimited(), allowed={"owner@x.com"})
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+    with pytest.raises(ToolError, match="^usage ledger unavailable; refusing to run"):
+        _run(mw.on_call_tool(_Ctx("render"), None))
+
+
+def test_a_tool_and_an_ai_call_cannot_pass_one_balance_together(monkeypatch):
+    """Whoever checks holds the person's rows until its own row is there."""
+    ledger = UsageLedger({})
+    inside, others = threading.Event(), []
+
+    def policy(request):
+        def other():
+            with one_at_a_time(ledger, "owner@x.com"):  # as an AI call does
+                others.append([row["status"] for row in ledger.store.values()])
+
+        threading.Thread(target=lambda: (inside.set(), other())).start()
+        assert inside.wait(10)
+        time.sleep(0.1)
+        assert others == []
+        return Decision(True)
+
+    mw = MeteringMiddleware(ledger, policy=policy, allowed={"owner@x.com"})
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+
+    async def _next(ctx):
+        for _ in range(200):
+            if others:
+                break
+            await asyncio.sleep(0.01)
+        return _Result({})
+
+    _run(mw.on_call_tool(_Ctx("render"), _next))
+    assert others == [["started"]]
+
+
+def test_a_tool_that_a_killed_server_left_can_be_settled():
+    ledger = UsageLedger({})
+    row = {"principal": "ann", "month": "2026-01", "id": "1", "tool": "render"}
+    began = {"ts": "2026-01-02T00:00:00+00:00", "status": "started"}
+    ledger.record({**row, **began, "proposed_cost_usd": 3.0})
+    left = prepaid_balance(ledger, lambda who: 5.0)
+    hour = timedelta(hours=1)
+    assert settle_abandoned(ledger, older_than=hour) == 0  # not a call of its own
+    assert left("ann") == pytest.approx(2.0)
+    assert settle_abandoned(ledger, older_than=hour, tools=["render"]) == 1
+    assert left("ann") == pytest.approx(5.0)
+
+
+def test_an_estimate_below_nothing_adds_no_credit():
+    ledger = UsageLedger({})
+    row = {"principal": "ann", "month": "2026-01", "id": "1", "status": "started"}
+    ledger.record(
+        {**row, "ts": "2026-01-02T00:00:00+00:00", "proposed_cost_usd": -100.0}
+    )
+    assert prepaid_balance(ledger, lambda who: 5.0)("ann") == pytest.approx(5.0)
