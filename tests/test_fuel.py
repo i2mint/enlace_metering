@@ -152,6 +152,18 @@ class Shop:
     def rows(self):
         return list(self.store.values())
 
+    def seller(self, **options):
+        """The same shop without the wire."""
+        return MeteredModel(
+            ledger=self.ledger,
+            call_model=answer,
+            price=price,
+            models=["small"],
+            balance=self.left,
+            max_output_tokens=20,
+            **options,
+        )
+
     def complete(self, *args, **kwargs):
         return asyncio.run(complete(self.app, *args, **kwargs))
 
@@ -585,7 +597,7 @@ def test_what_the_model_told_before_the_page_closed_is_what_counts():
     assert (row["input_tokens"], row["output_tokens"]) == (10, 1 + 1)
 
 
-started: asyncio.Event  # made by the test, in its own loop
+started = asyncio.Event()  # each test makes its own, in its loop
 
 
 async def _cancel_becomes_an_error(ask):
@@ -1043,15 +1055,7 @@ def test_the_calls_under_way_do_not_hide_the_fuel_from_a_page():
 
 def test_a_name_in_capitals_is_the_same_person_without_the_wire_too():
     shop = Shop(granted=0.31)  # enough for one call
-    model = MeteredModel(
-        ledger=shop.ledger,
-        call_model=answer,
-        price=price,
-        models=["small"],
-        balance=shop.left,
-        max_output_tokens=20,
-        at_once=1,
-    )
+    model = shop.seller(at_once=1)
 
     async def one(who):
         try:
@@ -1064,6 +1068,8 @@ def test_a_name_in_capitals_is_the_same_person_without_the_wire_too():
 
     assert sorted(map(str, asyncio.run(both()))) == ["['Hello ']", "rate_limit"]
     assert {row["principal"] for row in shop.rows} == {ANN}
+    fuel = asyncio.run(Shop().seller().hello(Caller(ANN.upper())))
+    assert fuel["balance"] == 5.0
 
 
 def test_a_row_is_settled_while_nobody_reads_it():
