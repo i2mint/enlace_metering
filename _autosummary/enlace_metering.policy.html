@@ -427,7 +427,10 @@ tiered plans (e.g. the owner unlimited, everyone else a monthly cap).</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_metering.policy.per_principal" title="enlace_metering.policy.per_principal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">per_principal</span></code></a>(policies, *[, default])</p></td>
 <td><p>Route to a per-principal policy (tiered plans): <code class="docutils literal notranslate"><span class="pre">{email:</span> <span class="pre">policy,</span> <span class="pre">...}</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_metering.policy.require_all" title="enlace_metering.policy.require_all"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_all</span></code></a>(*policies)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_metering.policy.per_page" title="enlace_metering.policy.per_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">per_page</span></code></a>(policy)</p></td>
+<td><p><em>policy</em> for each page by itself: it sees only what was used from the page's origin.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_metering.policy.require_all" title="enlace_metering.policy.require_all"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_all</span></code></a>(*policies)</p></td>
 <td><p>Allow only if every policy allows; first denial wins (AND / most-restrictive).</p></td>
 </tr>
 </tbody>
@@ -477,14 +480,15 @@ principal via <a class="reference internal" href="#enlace_metering.policy.per_pr
 
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_metering.policy.GateRequest">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_metering.policy.</span></span><span class="sig-name descname"><span class="pre">GateRequest</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">principal</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ledger</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">now</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">proposed_cost_usd</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tool</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/policy.html#GateRequest"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.policy.GateRequest" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_metering.policy.</span></span><span class="sig-name descname"><span class="pre">GateRequest</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">principal</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ledger</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">now</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">proposed_cost_usd</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tool</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">origin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/policy.html#GateRequest"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.policy.GateRequest" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Everything a policy needs to decide one call.</p>
 <p><code class="docutils literal notranslate"><span class="pre">ledger</span></code> is the usage read-side (<a class="reference internal" href="#enlace_metering.policy.UsageQuery" title="enlace_metering.policy.UsageQuery"><code class="xref py py-class docutils literal notranslate"><span class="pre">UsageQuery</span></code></a>); <code class="docutils literal notranslate"><span class="pre">now</span></code> is injected
 (timezone-aware UTC) so policies are deterministic + testable; <code class="docutils literal notranslate"><span class="pre">proposed_cost_usd</span></code>
 is this call’s <em>estimated</em> cost when the host can estimate it (else <code class="docutils literal notranslate"><span class="pre">None</span></code> — the
 gate then blocks on already-accumulated usage, the “you’ve hit your limit” model);
-<code class="docutils literal notranslate"><span class="pre">tool</span></code> is the operation name (for logging / per-tool policies).</p>
+<code class="docutils literal notranslate"><span class="pre">tool</span></code> is the operation name (for logging / per-tool policies); <code class="docutils literal notranslate"><span class="pre">origin</span></code> is the
+page the call comes from, where there is one (<a class="reference internal" href="#enlace_metering.policy.per_page" title="enlace_metering.policy.per_page"><code class="xref py py-func docutils literal notranslate"><span class="pre">per_page()</span></code></a>).</p>
 <dl class="field-list simple">
 </dl>
 </dd></dl>
@@ -501,7 +505,8 @@ object with these two methods. <code class="docutils literal notranslate"><span 
 recorded figure. Policies pass it <strong>only when opted in</strong>, so a query object that
 predates the option (two positional arguments) keeps working.
 <a class="reference internal" href="enlace_metering.fuel.html#enlace_metering.fuel.prepaid_balance" title="enlace_metering.fuel.prepaid_balance"><code class="xref py py-func docutils literal notranslate"><span class="pre">prepaid_balance()</span></code></a> asks for more (<code class="docutils literal notranslate"><span class="pre">started_at_proposed</span></code>)
-and needs a <a class="reference internal" href="enlace_metering.ledger.html#enlace_metering.ledger.UsageLedger" title="enlace_metering.ledger.UsageLedger"><code class="xref py py-class docutils literal notranslate"><span class="pre">UsageLedger</span></code></a>.</p>
+and needs a <a class="reference internal" href="enlace_metering.ledger.html#enlace_metering.ledger.UsageLedger" title="enlace_metering.ledger.UsageLedger"><code class="xref py py-class docutils literal notranslate"><span class="pre">UsageLedger</span></code></a>; so does <a class="reference internal" href="#enlace_metering.policy.per_page" title="enlace_metering.policy.per_page"><code class="xref py py-func docutils literal notranslate"><span class="pre">per_page()</span></code></a>
+(<code class="docutils literal notranslate"><span class="pre">origin</span></code>).</p>
 </dd></dl>
 
 <dl class="py function">
@@ -558,6 +563,21 @@ default: the sum is unchanged.</p>
 <p>Needs <code class="docutils literal notranslate"><span class="pre">proposed_cost_usd</span></code> (the host must estimate); a call with no estimate is
 allowed (nothing to compare). Pair with a period cap via <a class="reference internal" href="#enlace_metering.policy.require_all" title="enlace_metering.policy.require_all"><code class="xref py py-func docutils literal notranslate"><span class="pre">require_all()</span></code></a> to
 bound both the per-call blast radius and the cumulative spend.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference internal" href="#enlace_metering.policy.GateRequest" title="enlace_metering.policy.GateRequest"><code class="xref py py-class docutils literal notranslate"><span class="pre">GateRequest</span></code></a>], <a class="reference internal" href="#enlace_metering.policy.Decision" title="enlace_metering.policy.Decision"><code class="xref py py-class docutils literal notranslate"><span class="pre">Decision</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_metering.policy.per_page">
+<span class="sig-prename descclassname"><span class="pre">enlace_metering.policy.</span></span><span class="sig-name descname"><span class="pre">per_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">policy</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/policy.html#per_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.policy.per_page" title="Link to this definition">#</a></dt>
+<dd><p><em>policy</em> for each page by itself: it sees only what was used from the page’s origin.</p>
+<p>So one site cannot use up what a person has for all of them:
+<code class="docutils literal notranslate"><span class="pre">require_all(balance_gate(left),</span> <span class="pre">per_page(credit_cap(1,</span> <span class="pre">period=&quot;day&quot;)))</span></code>. A call that
+comes from no page (an MCP tool) is held against all that the person used.</p>
+<p>A balance is not usage, and is the same for every page.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference internal" href="#enlace_metering.policy.GateRequest" title="enlace_metering.policy.GateRequest"><code class="xref py py-class docutils literal notranslate"><span class="pre">GateRequest</span></code></a>], <a class="reference internal" href="#enlace_metering.policy.Decision" title="enlace_metering.policy.Decision"><code class="xref py py-class docutils literal notranslate"><span class="pre">Decision</span></code></a>]</span></p>
@@ -686,6 +706,7 @@ default: the sum is unchanged.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.policy.call_count_cap"><code class="docutils literal notranslate"><span class="pre">call_count_cap()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.policy.credit_cap"><code class="docutils literal notranslate"><span class="pre">credit_cap()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.policy.per_call_cap"><code class="docutils literal notranslate"><span class="pre">per_call_cap()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.policy.per_page"><code class="docutils literal notranslate"><span class="pre">per_page()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.policy.per_principal"><code class="docutils literal notranslate"><span class="pre">per_principal()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.policy.require_all"><code class="docutils literal notranslate"><span class="pre">require_all()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.policy.rolling_window_calls"><code class="docutils literal notranslate"><span class="pre">rolling_window_calls()</span></code></a></li>

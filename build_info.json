@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-22T14:51:30Z",
+  "built_at": "2026-12-22T22:57:21Z",
   "package": {
     "name": "enlace_metering",
     "version": "0.0.1",
@@ -9,24 +9,24 @@
   },
   "git": {
     "available": true,
-    "commit": "3dbdc645d24055ea757a551c5b7a99556916c8ee",
-    "short_commit": "3dbdc64",
+    "commit": "0c4df0396e9c0a40a5ccc961d1df3b82f5f64166",
+    "short_commit": "0c4df03",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/i2mint/enlace_metering",
-    "commit_url": "https://github.com/i2mint/enlace_metering/commit/3dbdc645d24055ea757a551c5b7a99556916c8ee",
+    "commit_url": "https://github.com/i2mint/enlace_metering/commit/0c4df0396e9c0a40a5ccc961d1df3b82f5f64166",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "i2mint/enlace_metering",
-    "sha": "3dbdc645d24055ea757a551c5b7a99556916c8ee",
+    "sha": "0c4df0396e9c0a40a5ccc961d1df3b82f5f64166",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "51087123395",
-    "run_url": "https://github.com/i2mint/enlace_metering/actions/runs/51087123395",
+    "run_id": "51191605677",
+    "run_url": "https://github.com/i2mint/enlace_metering/actions/runs/51191605677",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -56,7 +56,7 @@
   },
   "site": {
     "modules_documented": 4,
-    "objects_documented": 61
+    "objects_documented": 63
   },
   "pypi": {
     "checked": true,
@@ -64,7 +64,7 @@
     "relation": "unknown",
     "error": null
   },
-  "reproduce": "git clone https://github.com/i2mint/enlace_metering && cd enlace_metering\ngit checkout 3dbdc645d24055ea757a551c5b7a99556916c8ee\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/i2mint/enlace_metering && cd enlace_metering\ngit checkout 0c4df0396e9c0a40a5ccc961d1df3b82f5f64166\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,

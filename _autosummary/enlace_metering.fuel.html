@@ -730,8 +730,8 @@ kind of the error is logged.</p>
 <p>The ledger is the only record of what was spent. Calls under way are included at what
 they were expected to cost: a tool of <code class="xref py py-class docutils literal notranslate"><span class="pre">MeteringMiddleware</span></code> too, when it was given
 an <code class="docutils literal notranslate"><span class="pre">estimate_cost</span></code> (without one it counts once it has ended). All of the person’s
-rows are read each time: with thousands of them, keep a total of your own and give
-that as the balance.</p>
+rows are read each time: with thousands of them, give the ledger
+<code class="docutils literal notranslate"><span class="pre">remember_settled=True</span></code>, which reads each settled one once.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">ledger</span> <span class="o">=</span> <span class="n">UsageLedger</span><span class="p">({})</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">row</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"principal"</span><span class="p">:</span> <span class="s2">"ann"</span><span class="p">,</span> <span class="s2">"month"</span><span class="p">:</span> <span class="s2">"2026-01"</span><span class="p">,</span> <span class="s2">"id"</span><span class="p">:</span> <span class="s2">"1"</span><span class="p">}</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">_</span> <span class="o">=</span> <span class="n">ledger</span><span class="o">.</span><span class="n">record</span><span class="p">({</span><span class="o">**</span><span class="n">row</span><span class="p">,</span> <span class="s2">"ts"</span><span class="p">:</span> <span class="s2">"2026-01-02T00:00:00+00:00"</span><span class="p">,</span> <span class="s2">"cost_usd"</span><span class="p">:</span> <span class="mf">2.0</span><span class="p">})</span>

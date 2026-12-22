@@ -264,8 +264,8 @@ What is left of the USD *granted* to a principal once the ledger’s rows are pa
 The ledger is the only record of what was spent. Calls under way are included at what
 they were expected to cost: a tool of `MeteringMiddleware` too, when it was given
 an `estimate_cost` (without one it counts once it has ended). All of the person’s
-rows are read each time: with thousands of them, keep a total of your own and give
-that as the balance.
+rows are read each time: with thousands of them, give the ledger
+`remember_settled=True`, which reads each settled one once.
 
 ```pycon
 >>> ledger = UsageLedger({})

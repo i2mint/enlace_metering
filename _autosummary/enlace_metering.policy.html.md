@@ -27,16 +27,17 @@ tiered plans (e.g. the owner unlimited, everyone else a monthly cap).
 
 ### Functions
 
-| [`unlimited`](#enlace_metering.policy.unlimited)()                                   | Always allow — the meter still records, but nothing is gated (e.g. the owner).   |
-|------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
-| [`credit_cap`](#enlace_metering.policy.credit_cap)(usd_per_period, \*[, period, ...]) | Deny once spend in the current calendar `period` reaches `usd_per_period`.       |
-| [`rolling_window_cap`](#enlace_metering.policy.rolling_window_cap)(usd, \*, window[, ...])    | Deny once spend in the trailing `window` reaches `usd`.                          |
-| [`per_call_cap`](#enlace_metering.policy.per_call_cap)(usd)                             | Deny a single call whose *estimated* cost exceeds `usd`.                         |
-| [`call_count_cap`](#enlace_metering.policy.call_count_cap)(max_calls, \*[, period])       | Deny once the principal has made `max_calls` in the current calendar `period`.   |
-| [`rolling_window_calls`](#enlace_metering.policy.rolling_window_calls)(max_calls, \*, window)   | Deny once the principal has made `max_calls` calls in the trailing `window`.     |
-| [`balance_gate`](#enlace_metering.policy.balance_gate)(get_balance)                     | Deny when a principal's prepaid balance can't cover the call.                    |
-| [`per_principal`](#enlace_metering.policy.per_principal)(policies, \*[, default])        | Route to a per-principal policy (tiered plans): `{email: policy, ...}`.          |
-| [`require_all`](#enlace_metering.policy.require_all)(\*policies)                       | Allow only if every policy allows; first denial wins (AND / most-restrictive).   |
+| [`unlimited`](#enlace_metering.policy.unlimited)()                                   | Always allow — the meter still records, but nothing is gated (e.g. the owner).       |
+|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| [`credit_cap`](#enlace_metering.policy.credit_cap)(usd_per_period, \*[, period, ...]) | Deny once spend in the current calendar `period` reaches `usd_per_period`.           |
+| [`rolling_window_cap`](#enlace_metering.policy.rolling_window_cap)(usd, \*, window[, ...])    | Deny once spend in the trailing `window` reaches `usd`.                              |
+| [`per_call_cap`](#enlace_metering.policy.per_call_cap)(usd)                             | Deny a single call whose *estimated* cost exceeds `usd`.                             |
+| [`call_count_cap`](#enlace_metering.policy.call_count_cap)(max_calls, \*[, period])       | Deny once the principal has made `max_calls` in the current calendar `period`.       |
+| [`rolling_window_calls`](#enlace_metering.policy.rolling_window_calls)(max_calls, \*, window)   | Deny once the principal has made `max_calls` calls in the trailing `window`.         |
+| [`balance_gate`](#enlace_metering.policy.balance_gate)(get_balance)                     | Deny when a principal's prepaid balance can't cover the call.                        |
+| [`per_principal`](#enlace_metering.policy.per_principal)(policies, \*[, default])        | Route to a per-principal policy (tiered plans): `{email: policy, ...}`.              |
+| [`per_page`](#enlace_metering.policy.per_page)(policy)                              | *policy* for each page by itself: it sees only what was used from the page's origin. |
+| [`require_all`](#enlace_metering.policy.require_all)(\*policies)                       | Allow only if every policy allows; first denial wins (AND / most-restrictive).       |
 
 ### Classes
 
@@ -66,7 +67,7 @@ principal via [`per_principal()`](#enlace_metering.policy.per_principal)).
 
 alias of `Callable`[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
 
-### *class* enlace_metering.policy.GateRequest(principal, ledger, now, proposed_cost_usd=None, tool=None)
+### *class* enlace_metering.policy.GateRequest(principal, ledger, now, proposed_cost_usd=None, tool=None, origin=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -76,7 +77,8 @@ Everything a policy needs to decide one call.
 (timezone-aware UTC) so policies are deterministic + testable; `proposed_cost_usd`
 is this call’s *estimated* cost when the host can estimate it (else `None` — the
 gate then blocks on already-accumulated usage, the “you’ve hit your limit” model);
-`tool` is the operation name (for logging / per-tool policies).
+`tool` is the operation name (for logging / per-tool policies); `origin` is the
+page the call comes from, where there is one ([`per_page()`](#enlace_metering.policy.per_page)).
 
 ### *class* enlace_metering.policy.UsageQuery(\*args, \*\*kwargs)
 
@@ -92,7 +94,8 @@ object with these two methods. `since` is timezone-aware UTC.
 recorded figure. Policies pass it **only when opted in**, so a query object that
 predates the option (two positional arguments) keeps working.
 [`prepaid_balance()`](enlace_metering.fuel.html.md#enlace_metering.fuel.prepaid_balance) asks for more (`started_at_proposed`)
-and needs a [`UsageLedger`](enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger).
+and needs a [`UsageLedger`](enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger); so does [`per_page()`](#enlace_metering.policy.per_page)
+(`origin`).
 
 ### enlace_metering.policy.balance_gate(get_balance)
 
@@ -140,6 +143,19 @@ Deny a single call whose *estimated* cost exceeds `usd`.
 Needs `proposed_cost_usd` (the host must estimate); a call with no estimate is
 allowed (nothing to compare). Pair with a period cap via [`require_all()`](#enlace_metering.policy.require_all) to
 bound both the per-call blast radius and the cumulative spend.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
+
+### enlace_metering.policy.per_page(policy)
+
+*policy* for each page by itself: it sees only what was used from the page’s origin.
+
+So one site cannot use up what a person has for all of them:
+`require_all(balance_gate(left), per_page(credit_cap(1, period="day")))`. A call that
+comes from no page (an MCP tool) is held against all that the person used.
+
+A balance is not usage, and is the same for every page.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]

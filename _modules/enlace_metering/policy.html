@@ -721,7 +721,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">replace</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timedelta</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Protocol</span>
 
@@ -739,7 +739,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    recorded figure. Policies pass it **only when opted in**, so a query object that</span>
 <span class="sd">    predates the option (two positional arguments) keeps working.</span>
 <span class="sd">    :func:`~enlace_metering.fuel.prepaid_balance` asks for more (``started_at_proposed``)</span>
-<span class="sd">    and needs a :class:`~enlace_metering.ledger.UsageLedger`.</span>
+<span class="sd">    and needs a :class:`~enlace_metering.ledger.UsageLedger`; so does :func:`per_page`</span>
+<span class="sd">    (``origin``).</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">spend_since</span><span class="p">(</span>
@@ -786,14 +787,16 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    (timezone-aware UTC) so policies are deterministic + testable; ``proposed_cost_usd``</span>
 <span class="sd">    is this call's *estimated* cost when the host can estimate it (else ``None`` — the</span>
 <span class="sd">    gate then blocks on already-accumulated usage, the "you've hit your limit" model);</span>
-<span class="sd">    ``tool`` is the operation name (for logging / per-tool policies).</span>
+<span class="sd">    ``tool`` is the operation name (for logging / per-tool policies); ``origin`` is the</span>
+<span class="sd">    page the call comes from, where there is one (:func:`per_page`).</span>
 <span class="sd">    """</span>
 
     <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">ledger</span><span class="p">:</span> <span class="n">UsageQuery</span>
     <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span>
     <span class="n">proposed_cost_usd</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">tool</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span></div>
+    <span class="n">tool</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">origin</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span></div>
 
 
 
@@ -1085,6 +1088,43 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">_UsageOfPage</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The usage of a ledger that came from the pages of one origin."""</span>
+
+    <span class="n">ledger</span><span class="p">:</span> <span class="n">UsageQuery</span>
+    <span class="n">origin</span><span class="p">:</span> <span class="nb">str</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">spend_since</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">ledger</span><span class="o">.</span><span class="n">spend_since</span><span class="p">(</span><span class="n">principal</span><span class="p">,</span> <span class="n">since</span><span class="p">,</span> <span class="n">origin</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">origin</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">count_since</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">ledger</span><span class="o">.</span><span class="n">count_since</span><span class="p">(</span><span class="n">principal</span><span class="p">,</span> <span class="n">since</span><span class="p">,</span> <span class="n">origin</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">origin</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="per_page">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.policy.html#enlace_metering.per_page">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">per_page</span><span class="p">(</span><span class="n">policy</span><span class="p">:</span> <span class="n">GatePolicy</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GatePolicy</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""*policy* for each page by itself: it sees only what was used from the page's origin.</span>
+
+<span class="sd">    So one site cannot use up what a person has for all of them:</span>
+<span class="sd">    ``require_all(balance_gate(left), per_page(credit_cap(1, period="day")))``. A call that</span>
+<span class="sd">    comes from no page (an MCP tool) is held against all that the person used.</span>
+
+<span class="sd">    A balance is not usage, and is the same for every page.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">page_policy</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">GateRequest</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
+        <span class="c1"># Inside another ``per_page`` it is the page's already.</span>
+        <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">origin</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">ledger</span><span class="p">,</span> <span class="n">_UsageOfPage</span><span class="p">):</span>
+            <span class="n">seen</span> <span class="o">=</span> <span class="n">_UsageOfPage</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">ledger</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">origin</span><span class="p">)</span>
+            <span class="n">request</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">ledger</span><span class="o">=</span><span class="n">seen</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">policy</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">page_policy</span></div>
+
+
+
 <div class="viewcode-block" id="require_all">
 <a class="viewcode-back" href="../../_autosummary/enlace_metering.policy.html#enlace_metering.require_all">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">require_all</span><span class="p">(</span><span class="o">*</span><span class="n">policies</span><span class="p">:</span> <span class="n">GatePolicy</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GatePolicy</span><span class="p">:</span>
@@ -1118,6 +1158,7 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"rolling_window_calls"</span><span class="p">,</span>
     <span class="s2">"balance_gate"</span><span class="p">,</span>
     <span class="s2">"per_principal"</span><span class="p">,</span>
+    <span class="s2">"per_page"</span><span class="p">,</span>
     <span class="s2">"require_all"</span><span class="p">,</span>
 <span class="p">]</span>
 </pre></div>

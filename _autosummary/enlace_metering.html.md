@@ -30,7 +30,7 @@ note on approval). `remaining_usd` is set by cap policies when meaningful,
 `call_too_large` by one that will refuse this call whenever it is made, and
 `no_credit` by one that will refuse it until credit is bought.
 
-### *class* enlace_metering.GateRequest(principal, ledger, now, proposed_cost_usd=None, tool=None)
+### *class* enlace_metering.GateRequest(principal, ledger, now, proposed_cost_usd=None, tool=None, origin=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -40,7 +40,8 @@ Everything a policy needs to decide one call.
 (timezone-aware UTC) so policies are deterministic + testable; `proposed_cost_usd`
 is this call’s *estimated* cost when the host can estimate it (else `None` — the
 gate then blocks on already-accumulated usage, the “you’ve hit your limit” model);
-`tool` is the operation name (for logging / per-tool policies).
+`tool` is the operation name (for logging / per-tool policies); `origin` is the
+page the call comes from, where there is one ([`per_page()`](#enlace_metering.per_page)).
 
 ### *class* enlace_metering.MeteredModel(\*, ledger, call_model, price, models, policy=None, balance=None, credits_per_usd=None, label='Credits', max_output_tokens=1024, silence_s=120.0, at_once=4, count_tokens=<function most_tokens>, now=<function MeteredModel.<lambda>>)
 
@@ -74,7 +75,7 @@ A `FuelHandler` that sells *call_model*’s answers against the ledger.
     times too many for English; your model’s own tokenizer is closer.
   * **now** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[], [`datetime`](https://docs.python.org/3/library/datetime.html#datetime.datetime)]) – the clock.
 
-### *class* enlace_metering.UsageLedger(store)
+### *class* enlace_metering.UsageLedger(store, remember_settled=False, keys_under=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -87,14 +88,29 @@ entry (its `cost_usd` is what `spend_since` sums). Entries need at least
 `principal`, `month` (`YYYY-MM`), `id`, and — for costed calls — `ts`
 (ISO) and `cost_usd`.
 
-#### count_since(principal, since)
+With `remember_settled=True`, a row that says `done` or `error` is read from the
+store once by this object, so that a question about thousands of rows lists their
+names and reads only the new ones (and those of calls given up for lost, which may
+end after all). Rows of other processes are seen as before. What is
+not seen is a settled row that something else than this object changes later: leave it
+off when you correct rows in place. A row that is removed counts no more, either way.
+It keeps some 500 bytes for each row it has read, until this object goes.
 
-Number of the principal’s entries at/after `since`.
+`keys_under` lists the store’s keys that start with `{principal}/`, for a store
+that can do so without going through everybody’s: `UsageLedger(store,
+keys_under=store.keys_under)`. It must give the keys of *store* itself. A wrapper
+that changes the keys may pass on the listing of the store inside it, whose keys are
+others, and rows that are not seen are not counted: so it is never looked for on the
+store, and the first `record` raises when the listing does not have its row.
+
+#### count_since(principal, since, `*`, origin=None)
+
+Number of the principal’s entries at/after `since` (from `origin`).
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### spend_since(principal, since, `*`, lower_bound_at_proposed=False, started_at_proposed=False)
+#### spend_since(principal, since, `*`, lower_bound_at_proposed=False, started_at_proposed=False, origin=None)
 
 Total `cost_usd` across the principal’s entries at/after `since`.
 
@@ -104,7 +120,8 @@ so a cap under-counts it. With `lower_bound_at_proposed=True` such a row
 counts at `max(recorded cost, proposed_cost_usd)` when the call carried a
 finite `proposed_cost_usd` estimate. With `started_at_proposed=True` so does
 a call under way (`status` is `"started"`), whose row has no cost yet. An
-estimate below nothing counts as nothing. The defaults leave the sum unchanged.
+estimate below nothing counts as nothing. With `origin`, only calls made from
+that page’s origin count. The defaults leave the sum unchanged.
 
 * **Return type:**
   [`float`](https://docs.python.org/3/builtins/functions.html#float)
@@ -123,7 +140,8 @@ object with these two methods. `since` is timezone-aware UTC.
 recorded figure. Policies pass it **only when opted in**, so a query object that
 predates the option (two positional arguments) keeps working.
 [`prepaid_balance()`](enlace_metering.fuel.html.md#enlace_metering.fuel.prepaid_balance) asks for more (`started_at_proposed`)
-and needs a [`UsageLedger`](enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger).
+and needs a [`UsageLedger`](enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger); so does [`per_page()`](#enlace_metering.per_page)
+(`origin`).
 
 ### enlace_metering.balance_gate(get_balance)
 
@@ -192,6 +210,19 @@ bound both the per-call blast radius and the cumulative spend.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
+### enlace_metering.per_page(policy)
+
+*policy* for each page by itself: it sees only what was used from the page’s origin.
+
+So one site cannot use up what a person has for all of them:
+`require_all(balance_gate(left), per_page(credit_cap(1, period="day")))`. A call that
+comes from no page (an MCP tool) is held against all that the person used.
+
+A balance is not usage, and is the same for every page.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
+
 ### enlace_metering.per_principal(policies, `*`, default=None)
 
 Route to a per-principal policy (tiered plans): `{email: policy, ...}`.
@@ -210,8 +241,8 @@ What is left of the USD *granted* to a principal once the ledger’s rows are pa
 The ledger is the only record of what was spent. Calls under way are included at what
 they were expected to cost: a tool of `MeteringMiddleware` too, when it was given
 an `estimate_cost` (without one it counts once it has ended). All of the person’s
-rows are read each time: with thousands of them, keep a total of your own and give
-that as the balance.
+rows are read each time: with thousands of them, give the ledger
+`remember_settled=True`, which reads each settled one once.
 
 ```pycon
 >>> ledger = UsageLedger({})

@@ -21,10 +21,10 @@ a hostile identity nor a hostile operation name can escape the ledger prefix.
 
 ### Classes
 
-| [`UsageLedger`](#enlace_metering.ledger.UsageLedger)(store)   | Append/overwrite usage ledger over an injected `MutableMapping`.   |
-|-----------------------------------------------------------------------|--------------------------------------------------------------------|
+| [`UsageLedger`](#enlace_metering.ledger.UsageLedger)(store[, remember_settled, ...])   | Append/overwrite usage ledger over an injected `MutableMapping`.   |
+|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------|
 
-### *class* enlace_metering.ledger.UsageLedger(store)
+### *class* enlace_metering.ledger.UsageLedger(store, remember_settled=False, keys_under=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -37,14 +37,29 @@ entry (its `cost_usd` is what `spend_since` sums). Entries need at least
 `principal`, `month` (`YYYY-MM`), `id`, and — for costed calls — `ts`
 (ISO) and `cost_usd`.
 
-#### count_since(principal, since)
+With `remember_settled=True`, a row that says `done` or `error` is read from the
+store once by this object, so that a question about thousands of rows lists their
+names and reads only the new ones (and those of calls given up for lost, which may
+end after all). Rows of other processes are seen as before. What is
+not seen is a settled row that something else than this object changes later: leave it
+off when you correct rows in place. A row that is removed counts no more, either way.
+It keeps some 500 bytes for each row it has read, until this object goes.
 
-Number of the principal’s entries at/after `since`.
+`keys_under` lists the store’s keys that start with `{principal}/`, for a store
+that can do so without going through everybody’s: `UsageLedger(store,
+keys_under=store.keys_under)`. It must give the keys of *store* itself. A wrapper
+that changes the keys may pass on the listing of the store inside it, whose keys are
+others, and rows that are not seen are not counted: so it is never looked for on the
+store, and the first `record` raises when the listing does not have its row.
+
+#### count_since(principal, since, `*`, origin=None)
+
+Number of the principal’s entries at/after `since` (from `origin`).
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### spend_since(principal, since, `*`, lower_bound_at_proposed=False, started_at_proposed=False)
+#### spend_since(principal, since, `*`, lower_bound_at_proposed=False, started_at_proposed=False, origin=None)
 
 Total `cost_usd` across the principal’s entries at/after `since`.
 
@@ -54,7 +69,8 @@ so a cap under-counts it. With `lower_bound_at_proposed=True` such a row
 counts at `max(recorded cost, proposed_cost_usd)` when the call carried a
 finite `proposed_cost_usd` estimate. With `started_at_proposed=True` so does
 a call under way (`status` is `"started"`), whose row has no cost yet. An
-estimate below nothing counts as nothing. The defaults leave the sum unchanged.
+estimate below nothing counts as nothing. With `origin`, only calls made from
+that page’s origin count. The defaults leave the sum unchanged.
 
 * **Return type:**
   [`float`](https://docs.python.org/3/builtins/functions.html#float)

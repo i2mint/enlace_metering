@@ -781,7 +781,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">Union</span><span class="p">,</span>
 <span class="p">)</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">.ledger</span><span class="w"> </span><span class="kn">import</span> <span class="n">UsageLedger</span><span class="p">,</span> <span class="n">_entry_ts</span><span class="p">,</span> <span class="n">one_at_a_time</span><span class="p">,</span> <span class="n">safe_principal</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.ledger</span><span class="w"> </span><span class="kn">import</span> <span class="n">ABANDONED</span><span class="p">,</span> <span class="n">UsageLedger</span><span class="p">,</span> <span class="n">_entry_ts</span><span class="p">,</span> <span class="n">one_at_a_time</span><span class="p">,</span> <span class="n">safe_principal</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.policy</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">Decision</span><span class="p">,</span>
     <span class="n">GatePolicy</span><span class="p">,</span>
@@ -1349,8 +1349,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    The ledger is the only record of what was spent. Calls under way are included at what</span>
 <span class="sd">    they were expected to cost: a tool of :class:`MeteringMiddleware` too, when it was given</span>
 <span class="sd">    an ``estimate_cost`` (without one it counts once it has ended). All of the person's</span>
-<span class="sd">    rows are read each time: with thousands of them, keep a total of your own and give</span>
-<span class="sd">    that as the balance.</span>
+<span class="sd">    rows are read each time: with thousands of them, give the ledger</span>
+<span class="sd">    ``remember_settled=True``, which reads each settled one once.</span>
 
 <span class="sd">    &gt;&gt;&gt; ledger = UsageLedger({})</span>
 <span class="sd">    &gt;&gt;&gt; row = {"principal": "ann", "month": "2026-01", "id": "1"}</span>
@@ -1432,7 +1432,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">with</span> <span class="n">one_at_a_time</span><span class="p">(</span><span class="n">ledger</span><span class="p">,</span> <span class="n">row</span><span class="p">[</span><span class="s2">"principal"</span><span class="p">]):</span>
             <span class="n">row</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">ledger</span><span class="o">.</span><span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">])</span>
             <span class="k">if</span> <span class="n">row</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"started"</span><span class="p">:</span>  <span class="c1"># it has not ended meanwhile</span>
-                <span class="n">ended</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"error"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">:</span> <span class="s2">"abandoned"</span><span class="p">,</span> <span class="s2">"cost_usd"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">}</span>
+                <span class="n">ended</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"error"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">:</span> <span class="n">ABANDONED</span><span class="p">,</span> <span class="s2">"cost_usd"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">}</span>
                 <span class="n">ledger</span><span class="o">.</span><span class="n">record</span><span class="p">({</span><span class="o">**</span><span class="n">row</span><span class="p">,</span> <span class="o">**</span><span class="n">ended</span><span class="p">,</span> <span class="s2">"cost_is_lower_bound"</span><span class="p">:</span> <span class="kc">True</span><span class="p">})</span>
                 <span class="n">settled</span> <span class="o">+=</span> <span class="mi">1</span>
     <span class="k">return</span> <span class="n">settled</span></div>
@@ -1707,6 +1707,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="p">(),</span>
                 <span class="n">proposed_cost_usd</span><span class="o">=</span><span class="n">most</span><span class="p">,</span>
                 <span class="n">tool</span><span class="o">=</span><span class="n">new</span><span class="p">[</span><span class="s2">"tool"</span><span class="p">],</span>
+                <span class="n">origin</span><span class="o">=</span><span class="n">caller</span><span class="o">.</span><span class="n">origin</span><span class="p">,</span>
             <span class="p">)</span>
             <span class="k">with</span> <span class="n">one_at_a_time</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ledger</span><span class="p">,</span> <span class="n">caller</span><span class="o">.</span><span class="n">principal</span><span class="p">):</span>
                 <span class="n">decision</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>

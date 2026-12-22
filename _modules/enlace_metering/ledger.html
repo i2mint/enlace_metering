@@ -718,9 +718,9 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">weakref</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timezone</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">Optional</span>
 
 
 <div class="viewcode-block" id="safe_key_component">
@@ -790,6 +790,23 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="kc">None</span>
 
 
+<span class="c1">#: The ``error`` of a call that was settled because its process was thought dead.</span>
+<span class="n">ABANDONED</span> <span class="o">=</span> <span class="s2">"abandoned"</span>
+<span class="c1">#: What the queries read of a row.</span>
+<span class="n">_ASKED</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"ts"</span><span class="p">,</span>
+    <span class="s2">"status"</span><span class="p">,</span>
+    <span class="s2">"cost_usd"</span><span class="p">,</span>
+    <span class="s2">"cost_is_lower_bound"</span><span class="p">,</span>
+    <span class="s2">"proposed_cost_usd"</span><span class="p">,</span>
+    <span class="s2">"origin"</span><span class="p">,</span>
+<span class="p">)</span>
+
+
+<span class="c1">#: Held for a moment, to remember a row only if none was written since it was read.</span>
+<span class="n">_remembering</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">Lock</span><span class="p">()</span>
+
+
 <div class="viewcode-block" id="UsageLedger">
 <a class="viewcode-back" href="../../_autosummary/enlace_metering.ledger.html#enlace_metering.UsageLedger">[docs]</a>
 <span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -802,32 +819,94 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    entry (its ``cost_usd`` is what ``spend_since`` sums). Entries need at least</span>
 <span class="sd">    ``principal``, ``month`` (``YYYY-MM``), ``id``, and — for costed calls — ``ts``</span>
 <span class="sd">    (ISO) and ``cost_usd``.</span>
+
+<span class="sd">    With ``remember_settled=True``, a row that says ``done`` or ``error`` is read from the</span>
+<span class="sd">    store once by this object, so that a question about thousands of rows lists their</span>
+<span class="sd">    names and reads only the new ones (and those of calls given up for lost, which may</span>
+<span class="sd">    end after all). Rows of other processes are seen as before. What is</span>
+<span class="sd">    not seen is a settled row that something else than this object changes later: leave it</span>
+<span class="sd">    off when you correct rows in place. A row that is removed counts no more, either way.</span>
+<span class="sd">    It keeps some 500 bytes for each row it has read, until this object goes.</span>
+
+<span class="sd">    ``keys_under`` lists the store's keys that start with ``{principal}/``, for a store</span>
+<span class="sd">    that can do so without going through everybody's: ``UsageLedger(store,</span>
+<span class="sd">    keys_under=store.keys_under)``. It must give the keys of *store* itself. A wrapper</span>
+<span class="sd">    that changes the keys may pass on the listing of the store inside it, whose keys are</span>
+<span class="sd">    others, and rows that are not seen are not counted: so it is never looked for on the</span>
+<span class="sd">    store, and the first ``record`` raises when the listing does not have its row.</span>
 <span class="sd">    """</span>
 
     <span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span>
+    <span class="n">remember_settled</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">keys_under</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">_settled</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">,</span> <span class="n">init</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="nb">repr</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">_last_write</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span>
+        <span class="n">default_factory</span><span class="o">=</span><span class="k">lambda</span><span class="p">:</span> <span class="p">[</span><span class="kc">None</span><span class="p">],</span> <span class="n">init</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="nb">repr</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span>
+    <span class="p">)</span>
+    <span class="n">_listing_seen</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span>
+        <span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">,</span> <span class="n">init</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="nb">repr</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span>
+    <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">record</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="n">principal</span> <span class="o">=</span> <span class="n">safe_principal</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"principal"</span><span class="p">])</span>
         <span class="n">month</span> <span class="o">=</span> <span class="n">safe_key_component</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"month"</span><span class="p">]),</span> <span class="n">what</span><span class="o">=</span><span class="s2">"month"</span><span class="p">)</span>
         <span class="n">entry_id</span> <span class="o">=</span> <span class="n">safe_key_component</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]),</span> <span class="n">what</span><span class="o">=</span><span class="s2">"id"</span><span class="p">)</span>
         <span class="n">key</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">principal</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">month</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">entry_id</span><span class="si">}</span><span class="s2">.json"</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">entry</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="c1"># A copy: what the caller does to its row next is not recorded yet.</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
+        <span class="k">finally</span><span class="p">:</span>  <span class="c1"># whatever the store has now, it is to be read again</span>
+            <span class="k">with</span> <span class="n">_remembering</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_last_write</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="nb">object</span><span class="p">()</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_settled</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">keys_under</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_listing_seen</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">keys_under</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">principal</span><span class="si">}</span><span class="s2">/"</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"keys_under does not list </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2">, which was just written: give "</span>
+                    <span class="s2">"the listing of this very store, or none"</span>
+                <span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_listing_seen</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="kc">True</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">key</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_entry</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The row under *key*, or what the queries need of it, remembered."""</span>
+        <span class="n">known</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_settled</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">known</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">known</span>
+        <span class="n">last_write</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_last_write</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">entry</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+        <span class="c1"># An abandoned call may run in another process after all, and be settled again.</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">remember_settled</span>
+            <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"done"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">)</span>
+            <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"error"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">ABANDONED</span>
+        <span class="p">):</span>
+            <span class="k">with</span> <span class="n">_remembering</span><span class="p">:</span>
+                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_last_write</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">is</span> <span class="n">last_write</span><span class="p">:</span>  <span class="c1"># else perhaps of this row</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_settled</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">entry</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">_ASKED</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">entry</span><span class="p">}</span>
+        <span class="k">return</span> <span class="n">entry</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_entries_for</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">since_month</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">since_month</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">origin</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""Yield a principal's entries, pruning by month (``YYYY-MM`` string order) so</span>
-<span class="sd">        a query scans only the relevant months, not the whole store."""</span>
+<span class="w">        </span><span class="sd">"""Yield a principal's entries (those of one *origin*, when given), pruning by</span>
+<span class="sd">        month (``YYYY-MM`` string order) so a query scans only the relevant months, not</span>
+<span class="sd">        the whole store."""</span>
         <span class="n">prefix</span> <span class="o">=</span> <span class="n">safe_principal</span><span class="p">(</span><span class="n">principal</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"/"</span>
-        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">keys_under</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">keys_under</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">):</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">key</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">prefix</span><span class="p">):</span>
                 <span class="k">continue</span>
             <span class="k">if</span> <span class="n">since_month</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">parts</span> <span class="o">=</span> <span class="n">key</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
                 <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">2</span> <span class="ow">and</span> <span class="n">parts</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">since_month</span><span class="p">:</span>
                     <span class="k">continue</span>
-            <span class="k">yield</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+            <span class="n">entry</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entry</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">origin</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"origin"</span><span class="p">)</span> <span class="o">==</span> <span class="n">origin</span><span class="p">:</span>
+                <span class="k">yield</span> <span class="n">entry</span>
 
 <div class="viewcode-block" id="UsageLedger.spend_since">
 <a class="viewcode-back" href="../../_autosummary/enlace_metering.ledger.html#enlace_metering.UsageLedger.spend_since">[docs]</a>
@@ -838,6 +917,7 @@ window.runMermaid = runMermaid;</script>
         <span class="o">*</span><span class="p">,</span>
         <span class="n">lower_bound_at_proposed</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="n">started_at_proposed</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">origin</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Total ``cost_usd`` across the principal's entries at/after ``since``.</span>
 
@@ -847,12 +927,15 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        counts at ``max(recorded cost, proposed_cost_usd)`` when the call carried a</span>
 <span class="sd">        finite ``proposed_cost_usd`` estimate. With ``started_at_proposed=True`` so does</span>
 <span class="sd">        a call under way (``status`` is ``"started"``), whose row has no cost yet. An</span>
-<span class="sd">        estimate below nothing counts as nothing. The defaults leave the sum unchanged.</span>
+<span class="sd">        estimate below nothing counts as nothing. With ``origin``, only calls made from</span>
+<span class="sd">        that page's origin count. The defaults leave the sum unchanged.</span>
 <span class="sd">        """</span>
         <span class="n">since</span> <span class="o">=</span> <span class="n">_as_utc</span><span class="p">(</span><span class="n">since</span><span class="p">)</span>
         <span class="n">since_month</span> <span class="o">=</span> <span class="n">since</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s2">"%Y-%m"</span><span class="p">)</span>
         <span class="n">total</span> <span class="o">=</span> <span class="mf">0.0</span>
-        <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entries_for</span><span class="p">(</span><span class="n">principal</span><span class="p">,</span> <span class="n">since_month</span><span class="o">=</span><span class="n">since_month</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entries_for</span><span class="p">(</span>
+            <span class="n">principal</span><span class="p">,</span> <span class="n">since_month</span><span class="o">=</span><span class="n">since_month</span><span class="p">,</span> <span class="n">origin</span><span class="o">=</span><span class="n">origin</span>
+        <span class="p">):</span>
             <span class="n">ts</span> <span class="o">=</span> <span class="n">_entry_ts</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">ts</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">ts</span> <span class="o">&gt;=</span> <span class="n">since</span><span class="p">:</span>
                 <span class="n">cost</span> <span class="o">=</span> <span class="n">_money</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cost_usd"</span><span class="p">))</span>
@@ -871,12 +954,16 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="UsageLedger.count_since">
 <a class="viewcode-back" href="../../_autosummary/enlace_metering.ledger.html#enlace_metering.UsageLedger.count_since">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">count_since</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Number of the principal's entries at/after ``since``."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">count_since</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">origin</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Number of the principal's entries at/after ``since`` (from ``origin``)."""</span>
         <span class="n">since</span> <span class="o">=</span> <span class="n">_as_utc</span><span class="p">(</span><span class="n">since</span><span class="p">)</span>
         <span class="n">since_month</span> <span class="o">=</span> <span class="n">since</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s2">"%Y-%m"</span><span class="p">)</span>
         <span class="n">n</span> <span class="o">=</span> <span class="mi">0</span>
-        <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entries_for</span><span class="p">(</span><span class="n">principal</span><span class="p">,</span> <span class="n">since_month</span><span class="o">=</span><span class="n">since_month</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entries_for</span><span class="p">(</span>
+            <span class="n">principal</span><span class="p">,</span> <span class="n">since_month</span><span class="o">=</span><span class="n">since_month</span><span class="p">,</span> <span class="n">origin</span><span class="o">=</span><span class="n">origin</span>
+        <span class="p">):</span>
             <span class="n">ts</span> <span class="o">=</span> <span class="n">_entry_ts</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">ts</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">ts</span> <span class="o">&gt;=</span> <span class="n">since</span><span class="p">:</span>
                 <span class="n">n</span> <span class="o">+=</span> <span class="mi">1</span>
