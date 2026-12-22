@@ -257,17 +257,53 @@ def test_a_row_whose_write_failed_is_read_again():
     assert ledger.spend_since("ann", SINCE) == 2.0
 
 
-def test_a_store_that_lists_one_person_is_asked_for_them_only():
-    class Folder(dict):
+def test_the_listing_of_one_person_s_rows_is_given_never_guessed():
+    class Wrapped(dict):
+        """As a wrapper that passes on the ``keys_under`` of the store inside it."""
+
         def keys_under(self, prefix):
-            asked.append(prefix)
-            return [k for k in super().__iter__() if k.startswith(prefix)]
+            return [f"ledger/{key}" for key in self]
 
-        def __iter__(self):
-            raise AssertionError("everybody's rows")
-
-    asked = []
-    ledger = UsageLedger(Folder())
+    store = Wrapped()
+    ledger = UsageLedger(store)
     ledger.record(_entry("Ann", "1", cost=1.0))
     ledger.record(_entry("bob", "1", cost=5.0))
+    assert ledger.spend_since("ANN", SINCE) == 1.0
+
+    asked = []
+
+    def of_one(prefix):
+        asked.append(prefix)
+        return [key for key in store if key.startswith(prefix)]
+
+    ledger = UsageLedger(store, keys_under=of_one)
     assert ledger.spend_since("ANN", SINCE) == 1.0 and asked == ["ann/"]
+
+
+def test_a_row_corrected_while_it_is_read_is_read_again():
+    class Slow(dict):
+        def __getitem__(self, key):
+            old = super().__getitem__(key)
+            if meanwhile:
+                meanwhile.pop()()
+            return old
+
+    meanwhile = []
+    ledger = UsageLedger(Slow(), remember_settled=True)
+    ledger.record(_entry("ann", "1", cost=1.0))
+    meanwhile.append(lambda: ledger.record(_entry("ann", "1", cost=2.0)))
+    assert ledger.spend_since("ann", SINCE) == 1.0
+    assert ledger.spend_since("ann", SINCE) == 2.0
+
+
+def test_a_row_is_as_it_was_when_recorded():
+    """A caller that changes its row and records it again never shows half of it."""
+    store = {}
+    writer, reader = UsageLedger(store), UsageLedger(store, remember_settled=True)
+    row = _entry("ann", "1", cost=0.0, status="started")
+    writer.record(row)
+    row["status"] = "error"
+    assert reader.spend_since("ann", SINCE) == 0
+    row["cost_usd"] = 7.0
+    writer.record(row)
+    assert reader.spend_since("ann", SINCE) == 7.0

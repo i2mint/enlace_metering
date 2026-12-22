@@ -380,7 +380,8 @@ def per_page(policy: GatePolicy) -> GatePolicy:
     """
 
     def page_policy(request: GateRequest) -> Decision:
-        if request.origin is not None:
+        # Inside another ``per_page`` it is the page's already.
+        if request.origin is not None and not isinstance(request.ledger, _UsageOfPage):
             seen = _UsageOfPage(request.ledger, request.origin)
             request = replace(request, ledger=seen)
         return policy(request)

@@ -246,5 +246,12 @@ def test_per_page_counts_each_pages_calls_by_itself():
         assert not ask(policy, None)  # from no page: all of theirs
         assert ask(policy, "a", who="bob")
     assert not ask(P.credit_cap(3.0), "new")
-    option = P.per_page(P.credit_cap(3.0, lower_bound_at_proposed=True))
-    assert not ask(option, "a") and ask(option, "b")
+    assert ask(P.per_page(P.require_all(P.unlimited(), money)), "b")  # one in another
+
+    # What a policy asks for is asked of the page's calls too.
+    unknown = {"cost_is_lower_bound": True, "proposed_cost_usd": 2.0, "origin": "b"}
+    row = {"principal": "ann", "month": "2026-08", "id": "u", "ts": NOW.isoformat()}
+    ledger.record({**row, "status": "error", "cost_usd": 0.0, **unknown})
+    assert ask(money, "b")
+    assert not ask(P.per_page(P.credit_cap(2.9, lower_bound_at_proposed=True)), "b")
+    assert ask(P.per_page(P.credit_cap(3.1, lower_bound_at_proposed=True)), "b")

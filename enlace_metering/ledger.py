@@ -20,7 +20,7 @@ import weakref
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Iterator, MutableMapping, Optional
+from typing import Callable, Iterable, Iterator, MutableMapping, Optional
 
 
 def safe_key_component(value: str, *, what: str = "key") -> str:
@@ -113,14 +113,22 @@ class UsageLedger:
     names and reads only the new ones. Rows of other processes are seen as before. What is
     not seen is a settled row that something else than this object changes later: leave it
     off when you correct rows in place. A row that is removed counts no more, either way.
+    It keeps some 200 bytes for each row it has read, until this object goes.
 
-    A store with ``keys_under(prefix)`` lists one person's rows without going through
-    everybody's.
+    ``keys_under`` lists the store's keys that start with ``{principal}/``, for a store
+    that can do so without going through everybody's: ``UsageLedger(store,
+    keys_under=store.keys_under)``. It is never looked for on the store: a wrapper may
+    pass on the one of the store inside it, whose keys are others, and rows that are not
+    seen are not counted.
     """
 
     store: MutableMapping
     remember_settled: bool = False
+    keys_under: Optional[Callable[[str], Iterable[str]]] = None
     _settled: dict = field(default_factory=dict, init=False, repr=False, compare=False)
+    _last_write: list = field(
+        default_factory=lambda: [None], init=False, repr=False, compare=False
+    )
 
     def record(self, entry: dict) -> str:
         principal = safe_principal(entry["principal"])
@@ -128,8 +136,10 @@ class UsageLedger:
         entry_id = safe_key_component(str(entry["id"]), what="id")
         key = f"{principal}/{month}/{entry_id}.json"
         try:
-            self.store[key] = entry
+            # A copy: what the caller does to its row next is not recorded yet.
+            self.store[key] = dict(entry)
         finally:  # whatever the store has now, it is to be read again
+            self._last_write[0] = object()
             self._settled.pop(key, None)
         return key
 
@@ -138,6 +148,7 @@ class UsageLedger:
         known = self._settled.get(key)
         if known is not None:
             return known
+        last_write = self._last_write[0]
         entry = self.store[key]
         # An abandoned call may run in another process after all, and be settled again.
         if (
@@ -146,6 +157,8 @@ class UsageLedger:
             and entry.get("error") != ABANDONED
         ):
             self._settled[key] = {k: entry[k] for k in _ASKED if k in entry}
+            if self._last_write[0] is not last_write:  # perhaps of this row
+                self._settled.pop(key, None)
         return entry
 
     def _entries_for(
@@ -159,8 +172,7 @@ class UsageLedger:
         month (``YYYY-MM`` string order) so a query scans only the relevant months, not
         the whole store."""
         prefix = safe_principal(principal) + "/"
-        listing = getattr(self.store, "keys_under", None)
-        for key in list(self.store if listing is None else listing(prefix)):
+        for key in list(self.keys_under(prefix) if self.keys_under else self.store):
             if not key.startswith(prefix):
                 continue
             if since_month is not None:
