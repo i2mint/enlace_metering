@@ -15,6 +15,9 @@ a hostile identity nor a hostile operation name can escape the ledger prefix.
 from __future__ import annotations
 
 import math
+import threading
+import weakref
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Iterator, MutableMapping, Optional
@@ -168,3 +171,18 @@ class UsageLedger:
 
 
 __all__ = ["UsageLedger", "safe_principal", "safe_key_component"]
+
+
+_locks: "weakref.WeakValueDictionary" = weakref.WeakValueDictionary()
+_finding_a_lock = threading.Lock()
+
+
+@contextmanager
+def one_at_a_time(ledger: UsageLedger, principal: str) -> Iterator[None]:
+    """Alone with the rows of *principal*, whoever asks on this store in this process: a
+    check and the row it lets in are one step, for tools and AI calls alike."""
+    store = getattr(ledger, "store", ledger)
+    with _finding_a_lock:
+        lock = _locks.setdefault((id(store), str(principal).lower()), threading.RLock())
+    with lock:
+        yield

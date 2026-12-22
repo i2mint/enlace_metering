@@ -54,7 +54,7 @@ from urllib.parse import quote
 from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware
 
-from .ledger import UsageLedger, safe_principal
+from .ledger import UsageLedger, _money, one_at_a_time, safe_principal
 from .policy import GatePolicy, GateRequest, unlimited
 
 _logger = logging.getLogger(__name__)
@@ -1344,6 +1344,14 @@ def _tool_slug(tool: Optional[str]) -> str:
     ]
 
 
+def _untold(proposed: Optional[float]) -> dict:
+    """The ledger fields of a call that was cancelled and told no cost: its estimate, or
+    cancelling in time would be a way not to pay."""
+    estimate = _money(proposed)
+    cost = {} if estimate is None else {"cost_usd": max(estimate, 0.0)}
+    return {**cost, "cost_is_lower_bound": True}
+
+
 class MeteringMiddleware(Middleware):
     """FastMCP middleware: authorize the caller, gate on usage policy, meter the call.
 
@@ -1539,17 +1547,6 @@ class MeteringMiddleware(Middleware):
                     proposed = self.estimate_cost(tool, args)
                 except Exception:  # noqa: BLE001 — a bad estimate must not crash the gate
                     proposed = None
-            decision = self.policy(
-                GateRequest(
-                    principal=email,
-                    ledger=self.ledger,
-                    now=now,
-                    proposed_cost_usd=proposed,
-                    tool=tool,
-                )
-            )
-            if not decision.allow:
-                raise ToolError(f"usage limit reached: {decision.reason}")
 
         t0 = time.time_ns()
         entry = {
@@ -1563,14 +1560,28 @@ class MeteringMiddleware(Middleware):
         }
         if free:
             entry["free_call"] = True
-        # Write-ahead: refuse if we can't even record that it started — a costed call
-        # must never spend on a shared key with no recoverable trace.
-        try:
-            self.ledger.record(entry)
-        except Exception as exc:  # noqa: BLE001
-            raise ToolError(
-                "usage ledger unavailable; refusing to run to avoid untracked spend"
-            ) from exc
+        # One step, so that calls side by side (an AI call of fuel too) see each other.
+        with one_at_a_time(self.ledger, email):
+            if metered and not free:
+                decision = self.policy(
+                    GateRequest(
+                        principal=email,
+                        ledger=self.ledger,
+                        now=now,
+                        proposed_cost_usd=proposed,
+                        tool=tool,
+                    )
+                )
+                if not decision.allow:
+                    raise ToolError(f"usage limit reached: {decision.reason}")
+            # Write-ahead: refuse if we can't even record that it started — a costed call
+            # must never spend on a shared key with no recoverable trace.
+            try:
+                self.ledger.record(entry)
+            except Exception as exc:  # noqa: BLE001
+                raise ToolError(
+                    "usage ledger unavailable; refusing to run to avoid untracked spend"
+                ) from exc
 
         scrubbed: Optional[BaseException] = None
         try:
@@ -1601,8 +1612,7 @@ class MeteringMiddleware(Middleware):
                 raise
         except BaseException as exc:  # cancelled: it has ended, at a cost nobody told
             entry.update(status="error", error=type(exc).__name__)
-            entry["cost_is_lower_bound"] = True
-            entry.update(self._partial_spend_fields(exc))
+            entry.update(self._partial_spend_fields(exc) or _untold(proposed))
             entry["elapsed_s"] = (time.time_ns() - t0) / 1e9
             raise
         finally:
@@ -1616,7 +1626,8 @@ class MeteringMiddleware(Middleware):
                     entry["cost_usd"],
                 )
             try:
-                self.ledger.record(entry)
+                with one_at_a_time(self.ledger, email):
+                    self.ledger.record(entry)
             except Exception:  # noqa: BLE001 — the write-ahead 'started' row is the trace
                 # Don't crash the call over a metering update, but don't hide it either:
                 # a lost 'done' row means this call's cost_usd is absent from the ledger,

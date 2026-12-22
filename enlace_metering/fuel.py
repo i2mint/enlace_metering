@@ -81,7 +81,7 @@ from typing import (
     Union,
 )
 
-from .ledger import UsageLedger, _entry_ts, safe_principal
+from .ledger import UsageLedger, _entry_ts, one_at_a_time, safe_principal
 from .policy import (
     Decision,
     GatePolicy,
@@ -688,7 +688,7 @@ def settle_abandoned(
             continue
         if not ours or began is None or began >= before:
             continue
-        with _one_at_a_time(ledger, row["principal"]):
+        with one_at_a_time(ledger, row["principal"]):
             row = dict(ledger.store[key])
             if row["status"] == "started":  # it has not ended meanwhile
                 ended = {"status": "error", "error": "abandoned", "cost_usd": 0.0}
@@ -699,17 +699,6 @@ def settle_abandoned(
 
 #: What a call is in the ledger.
 _TOOL = "fuel.complete"
-_locks: "weakref.WeakValueDictionary" = weakref.WeakValueDictionary()
-_finding_a_lock = threading.Lock()
-
-
-@contextmanager
-def _one_at_a_time(ledger: UsageLedger, principal: str):
-    """Alone with the rows of *principal*, whichever endpoint on this store asks."""
-    with _finding_a_lock:
-        lock = _locks.setdefault((id(ledger.store), principal), threading.Lock())
-    with lock:
-        yield
 
 
 async def _to_its_end(work: Callable[[], Any]) -> Any:
@@ -975,7 +964,7 @@ class MeteredModel:
                 proposed_cost_usd=most,
                 tool=new["tool"],
             )
-            with _one_at_a_time(self.ledger, caller.principal):
+            with one_at_a_time(self.ledger, caller.principal):
                 decision = self.policy(request)
                 if not decision.allow:
                     raise _refusal(decision)
@@ -1027,7 +1016,7 @@ class MeteredModel:
     def _settle(self, row: dict, fields: dict) -> None:
         row.update(fields)
         try:
-            with _one_at_a_time(self.ledger, row["principal"]):
+            with one_at_a_time(self.ledger, row["principal"]):
                 self.ledger.record(row)
         except Exception as e:  # noqa: BLE001 - the first row stands, at the most
             _log_error(f"settling {row['id']}", e)

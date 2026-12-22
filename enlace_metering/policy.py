@@ -36,6 +36,8 @@ class UsageQuery(Protocol):
     ``cost_is_lower_bound`` at their call's ``proposed_cost_usd`` instead of their
     recorded figure. Policies pass it **only when opted in**, so a query object that
     predates the option (two positional arguments) keeps working.
+    :func:`~enlace_metering.fuel.prepaid_balance` asks for more (``started_at_proposed``)
+    and needs a :class:`~enlace_metering.ledger.UsageLedger`.
     """
 
     def spend_since(

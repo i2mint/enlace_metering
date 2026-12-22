@@ -3,6 +3,8 @@
 import asyncio
 import json
 import sys
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -12,6 +14,7 @@ pytest.importorskip("fastmcp")
 from fastmcp.exceptions import ToolError  # noqa: E402
 
 from enlace_metering import (  # noqa: E402
+    Decision,
     UsageLedger,
     credit_cap,
     prepaid_balance,
@@ -19,6 +22,7 @@ from enlace_metering import (  # noqa: E402
     unlimited,
 )
 from enlace_metering import middleware as mw_mod  # noqa: E402
+from enlace_metering.ledger import one_at_a_time  # noqa: E402
 from enlace_metering.middleware import MeteringMiddleware  # noqa: E402
 
 
@@ -1313,7 +1317,60 @@ def test_a_cancelled_tool_does_not_stay_under_way(monkeypatch):
     [row] = store.values()
     assert (row["status"], row["error"]) == ("error", "CancelledError")
     assert row["cost_is_lower_bound"] is True
-    assert left("owner@x.com") == pytest.approx(5.0)
+    # nobody told what it cost: cancelling in time is no way not to pay
+    assert left("owner@x.com") == pytest.approx(2.0)
+
+
+def test_a_cancelled_tool_that_told_its_cost_counts_at_it(monkeypatch):
+    store = {}
+    mw = MeteringMiddleware(
+        UsageLedger(store),
+        policy=unlimited(),
+        allowed={"owner@x.com"},
+        estimate_cost=lambda tool, args: 3.0,
+    )
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+
+    async def _told(ctx):
+        stopped = asyncio.CancelledError()
+        stopped.cost_usd = 0.42
+        raise stopped
+
+    with pytest.raises(asyncio.CancelledError):
+        _run(mw.on_call_tool(_Ctx("render"), _told))
+    [row] = store.values()
+    assert row["cost_usd"] == pytest.approx(0.42)
+    assert "cost_is_lower_bound" not in row
+
+
+def test_a_tool_and_an_ai_call_cannot_pass_one_balance_together(monkeypatch):
+    """Whoever checks holds the person's rows until its own row is there."""
+    ledger = UsageLedger({})
+    inside, others = threading.Event(), []
+
+    def policy(request):
+        def other():
+            with one_at_a_time(ledger, "owner@x.com"):  # as an AI call does
+                others.append([row["status"] for row in ledger.store.values()])
+
+        threading.Thread(target=lambda: (inside.set(), other())).start()
+        assert inside.wait(10)
+        time.sleep(0.1)
+        assert others == []
+        return Decision(True)
+
+    mw = MeteringMiddleware(ledger, policy=policy, allowed={"owner@x.com"})
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+
+    async def _next(ctx):
+        for _ in range(200):
+            if others:
+                break
+            await asyncio.sleep(0.01)
+        return _Result({})
+
+    _run(mw.on_call_tool(_Ctx("render"), _next))
+    assert others == [["started"]]
 
 
 def test_a_tool_that_a_killed_server_left_can_be_settled():
