@@ -738,6 +738,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    ``cost_is_lower_bound`` at their call's ``proposed_cost_usd`` instead of their</span>
 <span class="sd">    recorded figure. Policies pass it **only when opted in**, so a query object that</span>
 <span class="sd">    predates the option (two positional arguments) keeps working.</span>
+<span class="sd">    :func:`~enlace_metering.fuel.prepaid_balance` asks for more (``started_at_proposed``)</span>
+<span class="sd">    and needs a :class:`~enlace_metering.ledger.UsageLedger`.</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">spend_since</span><span class="p">(</span>

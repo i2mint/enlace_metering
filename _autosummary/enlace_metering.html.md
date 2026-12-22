@@ -54,7 +54,9 @@ A `FuelHandler` that sells *call_model*’s answers against the ledger.
     `max_output_tokens` are set by this class: an async generator of text, and
     of `Usage` whenever the provider tells it. It must keep to that
     `max_output_tokens`, which the credit was checked for. It refuses with
-    `FuelRefused`; any other error is `failed`, its words kept here.
+    `FuelRefused`; any other error is `failed`, its words kept here. An
+    error before any text or `Usage` costs the person nothing: if your provider
+    bills you for such a call, yield its `Usage` before you raise.
   * **price** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Usage`](enlace_metering.fuel.html.md#enlace_metering.fuel.Usage)], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – `(model, Usage) -> USD`. It must not fall when either count grows.
   * **models** ([`Sequence`](https://docs.python.org/3/library/typing.html#typing.Sequence)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – the models a page may name; the first is used for any other name.
   * **policy** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]]) – a [`GatePolicy`](enlace_metering.policy.html.md#enlace_metering.policy.GatePolicy) over the most the call can
@@ -92,7 +94,7 @@ Number of the principal’s entries at/after `since`.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### spend_since(principal, since, `*`, lower_bound_at_proposed=False)
+#### spend_since(principal, since, `*`, lower_bound_at_proposed=False, started_at_proposed=False)
 
 Total `cost_usd` across the principal’s entries at/after `since`.
 
@@ -100,7 +102,9 @@ A row flagged `cost_is_lower_bound` (an errored or unmetered call whose real
 cost is unknown) counts at its recorded `cost_usd` (often 0.0 or `None`),
 so a cap under-counts it. With `lower_bound_at_proposed=True` such a row
 counts at `max(recorded cost, proposed_cost_usd)` when the call carried a
-finite `proposed_cost_usd` estimate. The default leaves the sum unchanged.
+finite `proposed_cost_usd` estimate. With `started_at_proposed=True` so does
+a call under way (`status` is `"started"`), whose row has no cost yet. An
+estimate below nothing counts as nothing. The defaults leave the sum unchanged.
 
 * **Return type:**
   [`float`](https://docs.python.org/3/builtins/functions.html#float)
@@ -118,6 +122,8 @@ object with these two methods. `since` is timezone-aware UTC.
 `cost_is_lower_bound` at their call’s `proposed_cost_usd` instead of their
 recorded figure. Policies pass it **only when opted in**, so a query object that
 predates the option (two positional arguments) keeps working.
+[`prepaid_balance()`](enlace_metering.fuel.html.md#enlace_metering.fuel.prepaid_balance) asks for more (`started_at_proposed`)
+and needs a [`UsageLedger`](enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger).
 
 ### enlace_metering.balance_gate(get_balance)
 
@@ -201,9 +207,11 @@ a cap: `per_principal({owner: unlimited()}, default=credit_cap(10))`). With no
 
 What is left of the USD *granted* to a principal once the ledger’s rows are paid.
 
-The ledger is the only record of what was spent, calls under way included. All of the
-person’s rows are read each time: with thousands of them, keep a total of your own and
-give that as the balance.
+The ledger is the only record of what was spent. Calls under way are included at what
+they were expected to cost: a tool of `MeteringMiddleware` too, when it was given
+an `estimate_cost` (without one it counts once it has ended). All of the person’s
+rows are read each time: with thousands of them, keep a total of your own and give
+that as the balance.
 
 ```pycon
 >>> ledger = UsageLedger({})
@@ -211,6 +219,10 @@ give that as the balance.
 >>> _ = ledger.record({**row, "ts": "2026-01-02T00:00:00+00:00", "cost_usd": 2.0})
 >>> prepaid_balance(ledger, {"ann": 5.0}.__getitem__)("ann")
 3.0
+>>> _ = ledger.record({**row, "id": "2", "ts": "2026-01-02T00:00:01+00:00",
+...                    "status": "started", "proposed_cost_usd": 1.0})
+>>> prepaid_balance(ledger, {"ann": 5.0}.__getitem__)("ann")
+2.0
 ```
 
 * **Return type:**
@@ -278,14 +290,15 @@ escape its ledger prefix. Identity is case-insensitive (enlace_auth mints
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_metering.settle_abandoned(ledger, \*, older_than, now=<function <lambda>>)
+### enlace_metering.settle_abandoned(ledger, \*, older_than, tools=('fuel.complete', ), now=<function <lambda>>)
 
 Settle at nothing the calls that a process left at their highest price when it was
 killed, and say how many.
 
 Nobody knows what they used, and the person did not end them. *older_than*: longer
-than any call can last, or one that still runs is settled too. Run it when the server
-starts, or now and then.
+than any call can last, or one that still runs is settled too. *tools*: whose calls,
+by the `tool` of their rows; name your MCP tools too when [`prepaid_balance()`](#enlace_metering.prepaid_balance)
+counts them. Run it when the server starts, or now and then.
 
 ```pycon
 >>> ledger = UsageLedger({})

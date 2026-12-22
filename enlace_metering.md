@@ -1,4 +1,4 @@
-> built 2026-12-22 13:33 UTC from f0220f3 (main) · enlace_metering 0.0.1. Details: build_info.json
+> built 2026-12-22 14:51 UTC from 3dbdc64 (main) · enlace_metering 0.0.1. Details: build_info.json
 
 # index.html.md
 
@@ -83,21 +83,23 @@ fuel = mk_fuel_proxy(
 app.mount("/api/fuel", fuel)                     # any ASGI host
 ```
 
-| Question                                                       | Answer                                                                                                                                                                                                                                                                                                                                       |
-|----------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Who pays?                                                      | the account that `principal_of(scope)` names; by default the one enlace_auth signed in. Nobody signed in, or a shared password: 401                                                                                                                                                                                                          |
-| Which pages?                                                   | those in `origins` only, checked on every call; there is no “any”. With an account from a cookie, pages of the endpoint’s own site: byok sends no cookie to another one                                                                                                                                                                      |
-| What if calls run side by side?                                | each is recorded at the most it can cost before it runs, so together they cannot pass the balance; the real cost replaces it at the end                                                                                                                                                                                                      |
-| What if a page closes, or the provider fails half-way?         | the model is stopped. What it told of its usage is counted, and the most that the text since then can have been (`cost_is_lower_bound`), so closing early is no way to pay less. That is too much for English: yield a `Usage` early (many providers tell what they read first) and one at the end, or give your tokenizer as `count_tokens` |
-| What if a model thinks before it speaks?                       | nobody sees that, so a call closed before the first word pays for the prompt only, unless `call_model` yields a `Usage` as it goes                                                                                                                                                                                                           |
-| How many at once?                                              | four calls of one person (`at_once`); one more is told `rate_limit`                                                                                                                                                                                                                                                                          |
-| What if the server is killed, or stopped with calls under way? | they may stay at the most they can cost, until `settle_abandoned(ledger, older_than=timedelta(hours=1))` settles them at nothing: run it at start                                                                                                                                                                                            |
-| What if the ledger, the price or the balance cannot be told?   | no call runs                                                                                                                                                                                                                                                                                                                                 |
-| What does an error say?                                        | one of the wire’s codes. A provider’s own words are neither sent, nor logged, nor recorded                                                                                                                                                                                                                                                   |
+| Question                                                       | Answer                                                                                                                                                                                                                                                                                                                                                                                                 |
+|----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Who pays?                                                      | the account that `principal_of(scope)` names; by default the one enlace_auth signed in. Nobody signed in, or a shared password: 401                                                                                                                                                                                                                                                                    |
+| Which pages?                                                   | those in `origins` only, checked on every call; there is no “any”. With an account from a cookie, pages of the endpoint’s own site: byok sends no cookie to another one                                                                                                                                                                                                                                |
+| What if calls run side by side?                                | each is recorded at the most it can cost before it runs, so together they cannot pass the balance; the real cost replaces it at the end                                                                                                                                                                                                                                                                |
+| What if a page closes, or the provider fails half-way?         | the model is stopped. What it told of its usage is counted, and the most that the text since then can have been (`cost_is_lower_bound`), so closing early is no way to pay less. That is too much for English: yield a `Usage` early (many providers tell what they read first) and one at the end, or give your tokenizer as `count_tokens`                                                           |
+| What if the provider refuses the call?                         | an error before any text or `Usage` costs the person nothing, however often a page asks. If your provider bills you for it, yield its `Usage` before you raise, or set a [policy]() on the number of calls                                                                                                                                                                                             |
+| What if the same ledger meters MCP tools?                      | `prepaid_balance` counts a tool under way at its `estimate_cost`; without an estimate, only once it has ended. One that is cancelled counts at the cost it told, or else at its estimate. A tool that calls another metered tool needs credit for both estimates. A killed server leaves its row `started`, at the estimate: name the tool in `settle_abandoned(…, tools=["fuel.complete", "render"])` |
+| What if a model thinks before it speaks?                       | nobody sees that, so a call closed before the first word pays for the prompt only, unless `call_model` yields a `Usage` as it goes                                                                                                                                                                                                                                                                     |
+| How many at once?                                              | four calls of one person (`at_once`); one more is told `rate_limit`                                                                                                                                                                                                                                                                                                                                    |
+| What if the server is killed, or stopped with calls under way? | they may stay at the most they can cost, until `settle_abandoned(ledger, older_than=timedelta(hours=1))` settles them at nothing: run it at start                                                                                                                                                                                                                                                      |
+| What if the ledger, the price or the balance cannot be told?   | no call runs                                                                                                                                                                                                                                                                                                                                                                                           |
+| What does an error say?                                        | one of the wire’s codes. A provider’s own words are neither sent, nor logged, nor recorded                                                                                                                                                                                                                                                                                                             |
 
 Any [policy]() can stand beside the balance or in its place (`policy=rolling_window_calls(20, window=timedelta(hours=1))`); a full one is told `rate_limit`, and only a balance `no_credit`. A handler of your own can stand behind the wire (`fuel_app(handler, origins=…)`), and the metering can be used without it (`MeteredModel`).
 
-Behind [enlace_auth](https://github.com/i2mint/enlace_auth), a `POST` outside `/api/` needs its `X-CSRF-Token` header (and one under `/api/` too, for an app that says `csrf = true`): give byok’s `endpointSource` a `fetch` that adds it. The balance, the policy and the store are called from several threads. The check and the first record are one step for each person within a process, for endpoints that share one store object; with several worker processes on one ledger, calls in different ones can pass a balance together, by at most what they cost. The store must replace a file in one step (write another, then rename it): a row left half written refuses that person’s later calls. `prepaid_balance` reads all of a person’s rows for each call: past some thousands, keep a total of your own.
+Behind [enlace_auth](https://github.com/i2mint/enlace_auth), a `POST` outside `/api/` needs its `X-CSRF-Token` header (and one under `/api/` too, for an app that says `csrf = true`): give byok’s `endpointSource` a `fetch` that adds it. The balance, the policy and the store are called from several threads. The check and the first record are one step for each person within a process, for endpoints and MCP tools that share one store object; with several worker processes on one ledger, calls in different ones can pass a balance together, by at most what they cost. The store must replace a file in one step (write another, then rename it): a row left half written refuses that person’s later calls. `prepaid_balance` reads all of a person’s rows for each call: past some thousands, keep a total of your own.
 
 No provider and no price list ship here: `call_model` and `price` are yours.
 
@@ -219,7 +221,9 @@ A `FuelHandler` that sells *call_model*’s answers against the ledger.
     `max_output_tokens` are set by this class: an async generator of text, and
     of `Usage` whenever the provider tells it. It must keep to that
     `max_output_tokens`, which the credit was checked for. It refuses with
-    `FuelRefused`; any other error is `failed`, its words kept here.
+    `FuelRefused`; any other error is `failed`, its words kept here. An
+    error before any text or `Usage` costs the person nothing: if your provider
+    bills you for such a call, yield its `Usage` before you raise.
   * **price** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Usage`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Usage)], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – `(model, Usage) -> USD`. It must not fall when either count grows.
   * **models** ([`Sequence`](https://docs.python.org/3/library/typing.html#typing.Sequence)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – the models a page may name; the first is used for any other name.
   * **policy** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]]) – a [`GatePolicy`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GatePolicy) over the most the call can
@@ -257,7 +261,7 @@ Number of the principal’s entries at/after `since`.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### spend_since(principal, since, `*`, lower_bound_at_proposed=False)
+#### spend_since(principal, since, `*`, lower_bound_at_proposed=False, started_at_proposed=False)
 
 Total `cost_usd` across the principal’s entries at/after `since`.
 
@@ -265,7 +269,9 @@ A row flagged `cost_is_lower_bound` (an errored or unmetered call whose real
 cost is unknown) counts at its recorded `cost_usd` (often 0.0 or `None`),
 so a cap under-counts it. With `lower_bound_at_proposed=True` such a row
 counts at `max(recorded cost, proposed_cost_usd)` when the call carried a
-finite `proposed_cost_usd` estimate. The default leaves the sum unchanged.
+finite `proposed_cost_usd` estimate. With `started_at_proposed=True` so does
+a call under way (`status` is `"started"`), whose row has no cost yet. An
+estimate below nothing counts as nothing. The defaults leave the sum unchanged.
 
 * **Return type:**
   [`float`](https://docs.python.org/3/builtins/functions.html#float)
@@ -283,6 +289,8 @@ object with these two methods. `since` is timezone-aware UTC.
 `cost_is_lower_bound` at their call’s `proposed_cost_usd` instead of their
 recorded figure. Policies pass it **only when opted in**, so a query object that
 predates the option (two positional arguments) keeps working.
+[`prepaid_balance()`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.prepaid_balance) asks for more (`started_at_proposed`)
+and needs a [`UsageLedger`](_autosummary/enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger).
 
 ### enlace_metering.balance_gate(get_balance)
 
@@ -366,9 +374,11 @@ a cap: `per_principal({owner: unlimited()}, default=credit_cap(10))`). With no
 
 What is left of the USD *granted* to a principal once the ledger’s rows are paid.
 
-The ledger is the only record of what was spent, calls under way included. All of the
-person’s rows are read each time: with thousands of them, keep a total of your own and
-give that as the balance.
+The ledger is the only record of what was spent. Calls under way are included at what
+they were expected to cost: a tool of `MeteringMiddleware` too, when it was given
+an `estimate_cost` (without one it counts once it has ended). All of the person’s
+rows are read each time: with thousands of them, keep a total of your own and give
+that as the balance.
 
 ```pycon
 >>> ledger = UsageLedger({})
@@ -376,6 +386,10 @@ give that as the balance.
 >>> _ = ledger.record({**row, "ts": "2026-01-02T00:00:00+00:00", "cost_usd": 2.0})
 >>> prepaid_balance(ledger, {"ann": 5.0}.__getitem__)("ann")
 3.0
+>>> _ = ledger.record({**row, "id": "2", "ts": "2026-01-02T00:00:01+00:00",
+...                    "status": "started", "proposed_cost_usd": 1.0})
+>>> prepaid_balance(ledger, {"ann": 5.0}.__getitem__)("ann")
+2.0
 ```
 
 * **Return type:**
@@ -443,14 +457,15 @@ escape its ledger prefix. Identity is case-insensitive (enlace_auth mints
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_metering.settle_abandoned(ledger, \*, older_than, now=<function <lambda>>)
+### enlace_metering.settle_abandoned(ledger, \*, older_than, tools=('fuel.complete', ), now=<function <lambda>>)
 
 Settle at nothing the calls that a process left at their highest price when it was
 killed, and say how many.
 
 Nobody knows what they used, and the person did not end them. *older_than*: longer
-than any call can last, or one that still runs is settled too. Run it when the server
-starts, or now and then.
+than any call can last, or one that still runs is settled too. *tools*: whose calls,
+by the `tool` of their rows; name your MCP tools too when [`prepaid_balance()`](_autosummary/enlace_metering.html.md#enlace_metering.prepaid_balance)
+counts them. Run it when the server starts, or now and then.
 
 ```pycon
 >>> ledger = UsageLedger({})
@@ -554,7 +569,7 @@ Dependency-free: plain ASGI, for any server that runs asyncio.
 | [`most_tokens`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.most_tokens)(text)                               | More tokens than *text* can be: a token is at least one byte.                                                                                                                                                    |
 | [`parse_ask`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.parse_ask)(body)                                 | The `complete` body as an [`Ask`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Ask); a [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError) says what is wrong.                              |
 | [`prepaid_balance`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.prepaid_balance)(ledger, granted)                | What is left of the USD *granted* to a principal once the ledger's rows are paid.                                                                                                                                |
-| [`settle_abandoned`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.settle_abandoned)(ledger, \*, older_than[, now]) | Settle at nothing the calls that a process left at their highest price when it was killed, and say how many.                                                                                                     |
+| [`settle_abandoned`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.settle_abandoned)(ledger, \*, older_than[, ...]) | Settle at nothing the calls that a process left at their highest price when it was killed, and say how many.                                                                                                     |
 | [`signed_in_user`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.signed_in_user)(scope)                           | The account enlace_auth's gate found for this request (`request.state.user_id`).                                                                                                                                 |
 
 ### Classes
@@ -647,7 +662,9 @@ A [`FuelHandler`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel
     `max_output_tokens` are set by this class: an async generator of text, and
     of [`Usage`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Usage) whenever the provider tells it. It must keep to that
     `max_output_tokens`, which the credit was checked for. It refuses with
-    [`FuelRefused`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.FuelRefused); any other error is `failed`, its words kept here.
+    [`FuelRefused`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.FuelRefused); any other error is `failed`, its words kept here. An
+    error before any text or `Usage` costs the person nothing: if your provider
+    bills you for such a call, yield its `Usage` before you raise.
   * **price** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Usage`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Usage)], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – `(model, Usage) -> USD`. It must not fall when either count grows.
   * **models** ([`Sequence`](https://docs.python.org/3/library/typing.html#typing.Sequence)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – the models a page may name; the first is used for any other name.
   * **policy** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]]) – a [`GatePolicy`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GatePolicy) over the most the call can
@@ -744,9 +761,11 @@ ValueError: the body must say "wire": "fuel/1"
 
 What is left of the USD *granted* to a principal once the ledger’s rows are paid.
 
-The ledger is the only record of what was spent, calls under way included. All of the
-person’s rows are read each time: with thousands of them, keep a total of your own and
-give that as the balance.
+The ledger is the only record of what was spent. Calls under way are included at what
+they were expected to cost: a tool of `MeteringMiddleware` too, when it was given
+an `estimate_cost` (without one it counts once it has ended). All of the person’s
+rows are read each time: with thousands of them, keep a total of your own and give
+that as the balance.
 
 ```pycon
 >>> ledger = UsageLedger({})
@@ -754,19 +773,24 @@ give that as the balance.
 >>> _ = ledger.record({**row, "ts": "2026-01-02T00:00:00+00:00", "cost_usd": 2.0})
 >>> prepaid_balance(ledger, {"ann": 5.0}.__getitem__)("ann")
 3.0
+>>> _ = ledger.record({**row, "id": "2", "ts": "2026-01-02T00:00:01+00:00",
+...                    "status": "started", "proposed_cost_usd": 1.0})
+>>> prepaid_balance(ledger, {"ann": 5.0}.__getitem__)("ann")
+2.0
 ```
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`float`](https://docs.python.org/3/builtins/functions.html#float)]
 
-### enlace_metering.fuel.settle_abandoned(ledger, \*, older_than, now=<function <lambda>>)
+### enlace_metering.fuel.settle_abandoned(ledger, \*, older_than, tools=('fuel.complete', ), now=<function <lambda>>)
 
 Settle at nothing the calls that a process left at their highest price when it was
 killed, and say how many.
 
 Nobody knows what they used, and the person did not end them. *older_than*: longer
-than any call can last, or one that still runs is settled too. Run it when the server
-starts, or now and then.
+than any call can last, or one that still runs is settled too. *tools*: whose calls,
+by the `tool` of their rows; name your MCP tools too when [`prepaid_balance()`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.prepaid_balance)
+counts them. Run it when the server starts, or now and then.
 
 ```pycon
 >>> ledger = UsageLedger({})
@@ -848,7 +872,7 @@ Number of the principal’s entries at/after `since`.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### spend_since(principal, since, `*`, lower_bound_at_proposed=False)
+#### spend_since(principal, since, `*`, lower_bound_at_proposed=False, started_at_proposed=False)
 
 Total `cost_usd` across the principal’s entries at/after `since`.
 
@@ -856,7 +880,9 @@ A row flagged `cost_is_lower_bound` (an errored or unmetered call whose real
 cost is unknown) counts at its recorded `cost_usd` (often 0.0 or `None`),
 so a cap under-counts it. With `lower_bound_at_proposed=True` such a row
 counts at `max(recorded cost, proposed_cost_usd)` when the call carried a
-finite `proposed_cost_usd` estimate. The default leaves the sum unchanged.
+finite `proposed_cost_usd` estimate. With `started_at_proposed=True` so does
+a call under way (`status` is `"started"`), whose row has no cost yet. An
+estimate below nothing counts as nothing. The defaults leave the sum unchanged.
 
 * **Return type:**
   [`float`](https://docs.python.org/3/builtins/functions.html#float)
@@ -979,6 +1005,8 @@ object with these two methods. `since` is timezone-aware UTC.
 `cost_is_lower_bound` at their call’s `proposed_cost_usd` instead of their
 recorded figure. Policies pass it **only when opted in**, so a query object that
 predates the option (two positional arguments) keeps working.
+[`prepaid_balance()`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.prepaid_balance) asks for more (`started_at_proposed`)
+and needs a [`UsageLedger`](_autosummary/enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger).
 
 ### enlace_metering.policy.balance_gate(get_balance)
 
@@ -1093,7 +1121,7 @@ Always allow — the meter still records, but nothing is gated (e.g. the owner).
 
 # About this build
 
-This documentation was built on **2026-12-22 13:33 UTC** from commit f0220f3 on branch main, for **enlace_metering 0.0.1** (from pyproject.toml).
+This documentation was built on **2026-12-22 14:51 UTC** from commit 3dbdc64 on branch main, for **enlace_metering 0.0.1** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -1102,7 +1130,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                           |
 |---------------------|-------------------------------------------|
-| Commit              | f0220f37234737d729e835337804741c5bfddd37  |
+| Commit              | 3dbdc645d24055ea757a551c5b7a99556916c8ee  |
 | Branch              | main                                      |
 | Tags at this commit | none                                      |
 | Working tree        | clean                                     |
@@ -1113,9 +1141,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | i2mint/enlace_metering                                                        |
-| Run          | 51070165726                                                                   |
+| Run          | 51087123395                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | f0220f37234737d729e835337804741c5bfddd37 (in the history of the built commit) |
+| Event commit | 3dbdc645d24055ea757a551c5b7a99556916c8ee (in the history of the built commit) |
 
 ## Tools
 
@@ -1146,7 +1174,7 @@ enlace_metering is not on PyPI.
 
 ```bash
 git clone https://github.com/i2mint/enlace_metering && cd enlace_metering
-git checkout f0220f37234737d729e835337804741c5bfddd37
+git checkout 3dbdc645d24055ea757a551c5b7a99556916c8ee
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -715,6 +715,9 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">weakref</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timezone</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">Optional</span>
@@ -834,6 +837,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span>
         <span class="o">*</span><span class="p">,</span>
         <span class="n">lower_bound_at_proposed</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">started_at_proposed</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Total ``cost_usd`` across the principal's entries at/after ``since``.</span>
 
@@ -841,7 +845,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        cost is unknown) counts at its recorded ``cost_usd`` (often 0.0 or ``None``),</span>
 <span class="sd">        so a cap under-counts it. With ``lower_bound_at_proposed=True`` such a row</span>
 <span class="sd">        counts at ``max(recorded cost, proposed_cost_usd)`` when the call carried a</span>
-<span class="sd">        finite ``proposed_cost_usd`` estimate. The default leaves the sum unchanged.</span>
+<span class="sd">        finite ``proposed_cost_usd`` estimate. With ``started_at_proposed=True`` so does</span>
+<span class="sd">        a call under way (``status`` is ``"started"``), whose row has no cost yet. An</span>
+<span class="sd">        estimate below nothing counts as nothing. The defaults leave the sum unchanged.</span>
 <span class="sd">        """</span>
         <span class="n">since</span> <span class="o">=</span> <span class="n">_as_utc</span><span class="p">(</span><span class="n">since</span><span class="p">)</span>
         <span class="n">since_month</span> <span class="o">=</span> <span class="n">since</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s2">"%Y-%m"</span><span class="p">)</span>
@@ -850,9 +856,13 @@ window.runMermaid = runMermaid;</script>
             <span class="n">ts</span> <span class="o">=</span> <span class="n">_entry_ts</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">ts</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">ts</span> <span class="o">&gt;=</span> <span class="n">since</span><span class="p">:</span>
                 <span class="n">cost</span> <span class="o">=</span> <span class="n">_money</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cost_usd"</span><span class="p">))</span>
-                <span class="k">if</span> <span class="n">lower_bound_at_proposed</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cost_is_lower_bound"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
+                <span class="n">unknown</span> <span class="o">=</span> <span class="p">(</span>
+                    <span class="n">lower_bound_at_proposed</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cost_is_lower_bound"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span>
+                <span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="n">started_at_proposed</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"started"</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">unknown</span><span class="p">:</span>
                     <span class="n">proposed</span> <span class="o">=</span> <span class="n">_money</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"proposed_cost_usd"</span><span class="p">))</span>
                     <span class="k">if</span> <span class="n">proposed</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                        <span class="n">proposed</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">proposed</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
                         <span class="n">cost</span> <span class="o">=</span> <span class="n">proposed</span> <span class="k">if</span> <span class="n">cost</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">max</span><span class="p">(</span><span class="n">cost</span><span class="p">,</span> <span class="n">proposed</span><span class="p">)</span>
                 <span class="k">if</span> <span class="n">cost</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                     <span class="n">total</span> <span class="o">+=</span> <span class="n">cost</span>
@@ -876,6 +886,28 @@ window.runMermaid = runMermaid;</script>
 
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"UsageLedger"</span><span class="p">,</span> <span class="s2">"safe_principal"</span><span class="p">,</span> <span class="s2">"safe_key_component"</span><span class="p">]</span>
+
+
+<span class="n">_locks</span><span class="p">:</span> <span class="s2">"weakref.WeakValueDictionary"</span> <span class="o">=</span> <span class="n">weakref</span><span class="o">.</span><span class="n">WeakValueDictionary</span><span class="p">()</span>
+<span class="n">_finding_a_lock</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">Lock</span><span class="p">()</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">lock_of</span><span class="p">(</span><span class="n">ledger</span><span class="p">:</span> <span class="n">UsageLedger</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">threading</span><span class="o">.</span><span class="n">RLock</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The lock on the rows of *principal*, the same for whoever asks on this store in</span>
+<span class="sd">    this process: with it, a check and the row it lets in are one step, for tools and AI</span>
+<span class="sd">    calls alike. Its holder may need the event loop (a balance that asks an async client),</span>
+<span class="sd">    so never block the loop on it: try, and sleep in between."""</span>
+    <span class="n">store</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">ledger</span><span class="p">,</span> <span class="s2">"store"</span><span class="p">,</span> <span class="n">ledger</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">_finding_a_lock</span><span class="p">:</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="nb">id</span><span class="p">(</span><span class="n">store</span><span class="p">),</span> <span class="nb">str</span><span class="p">(</span><span class="n">principal</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">_locks</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">threading</span><span class="o">.</span><span class="n">RLock</span><span class="p">())</span>
+
+
+<span class="nd">@contextmanager</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">one_at_a_time</span><span class="p">(</span><span class="n">ledger</span><span class="p">:</span> <span class="n">UsageLedger</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Hold :func:`lock_of`, waiting for it: from a worker thread only."""</span>
+    <span class="k">with</span> <span class="n">lock_of</span><span class="p">(</span><span class="n">ledger</span><span class="p">,</span> <span class="n">principal</span><span class="p">):</span>
+        <span class="k">yield</span>
 </pre></div>
 
                 </article>

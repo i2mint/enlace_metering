@@ -91,6 +91,8 @@ object with these two methods. `since` is timezone-aware UTC.
 `cost_is_lower_bound` at their call’s `proposed_cost_usd` instead of their
 recorded figure. Policies pass it **only when opted in**, so a query object that
 predates the option (two positional arguments) keeps working.
+[`prepaid_balance()`](enlace_metering.fuel.html.md#enlace_metering.fuel.prepaid_balance) asks for more (`started_at_proposed`)
+and needs a [`UsageLedger`](enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger).
 
 ### enlace_metering.policy.balance_gate(get_balance)
 

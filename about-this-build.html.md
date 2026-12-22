@@ -1,6 +1,6 @@
 # About this build
 
-This documentation was built on **2026-12-22 13:33 UTC** from commit f0220f3 on branch main, for **enlace_metering 0.0.1** (from pyproject.toml).
+This documentation was built on **2026-12-22 14:51 UTC** from commit 3dbdc64 on branch main, for **enlace_metering 0.0.1** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -9,7 +9,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                           |
 |---------------------|-------------------------------------------|
-| Commit              | f0220f37234737d729e835337804741c5bfddd37  |
+| Commit              | 3dbdc645d24055ea757a551c5b7a99556916c8ee  |
 | Branch              | main                                      |
 | Tags at this commit | none                                      |
 | Working tree        | clean                                     |
@@ -20,9 +20,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | i2mint/enlace_metering                                                        |
-| Run          | 51070165726                                                                   |
+| Run          | 51087123395                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | f0220f37234737d729e835337804741c5bfddd37 (in the history of the built commit) |
+| Event commit | 3dbdc645d24055ea757a551c5b7a99556916c8ee (in the history of the built commit) |
 
 ## Tools
 
@@ -53,7 +53,7 @@ enlace_metering is not on PyPI.
 
 ```bash
 git clone https://github.com/i2mint/enlace_metering && cd enlace_metering
-git checkout f0220f37234737d729e835337804741c5bfddd37
+git checkout 3dbdc645d24055ea757a551c5b7a99556916c8ee
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

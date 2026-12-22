@@ -499,7 +499,9 @@ object with these two methods. <code class="docutils literal notranslate"><span 
 <p><code class="docutils literal notranslate"><span class="pre">lower_bound_at_proposed</span></code> asks <code class="docutils literal notranslate"><span class="pre">spend_since</span></code> to count rows flagged
 <code class="docutils literal notranslate"><span class="pre">cost_is_lower_bound</span></code> at their call’s <code class="docutils literal notranslate"><span class="pre">proposed_cost_usd</span></code> instead of their
 recorded figure. Policies pass it <strong>only when opted in</strong>, so a query object that
-predates the option (two positional arguments) keeps working.</p>
+predates the option (two positional arguments) keeps working.
+<a class="reference internal" href="enlace_metering.fuel.html#enlace_metering.fuel.prepaid_balance" title="enlace_metering.fuel.prepaid_balance"><code class="xref py py-func docutils literal notranslate"><span class="pre">prepaid_balance()</span></code></a> asks for more (<code class="docutils literal notranslate"><span class="pre">started_at_proposed</span></code>)
+and needs a <a class="reference internal" href="enlace_metering.ledger.html#enlace_metering.ledger.UsageLedger" title="enlace_metering.ledger.UsageLedger"><code class="xref py py-class docutils literal notranslate"><span class="pre">UsageLedger</span></code></a>.</p>
 </dd></dl>
 
 <dl class="py function">
