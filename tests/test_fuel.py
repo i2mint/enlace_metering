@@ -24,6 +24,7 @@ from enlace_metering import (
     call_count_cap,
     credit_cap,
     per_call_cap,
+    per_page,
     per_principal,
 )
 from enlace_metering.fuel import (
@@ -1736,3 +1737,26 @@ def test_the_seller_can_be_used_without_the_wire():
 
     *words, end = asyncio.run(pieces())
     assert words == ["Hello ", "there"] and end.metadata["cost"] == pytest.approx(0.03)
+
+
+def test_a_page_cannot_use_up_what_a_person_has_for_the_others():
+    other = "https://other.example"
+    store = {}
+    ledger = UsageLedger(store, remember_settled=True)
+    app = mk_fuel_proxy(
+        ledger=ledger,
+        price=price,
+        call_model=answer,
+        models=["small"],
+        origins=[PAGE, other],
+        max_output_tokens=20,
+        balance=prepaid_balance(ledger, lambda who: 100.0),
+        policy=per_page(call_count_cap(2)),
+    )
+
+    def status(origin):
+        return asyncio.run(complete(app, origin=origin)).status
+
+    assert [status(PAGE) for _ in range(3)] == [200, 200, 429]
+    assert [status(other) for _ in range(3)] == [200, 200, 429]
+    assert [row["origin"] for row in store.values()] == [PAGE] * 2 + [other] * 2

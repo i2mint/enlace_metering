@@ -18,7 +18,7 @@ import math
 import threading
 import weakref
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Iterator, MutableMapping, Optional
 
@@ -84,6 +84,19 @@ def _entry_ts(entry: dict) -> Optional[datetime]:
         return None
 
 
+#: The ``error`` of a call that was settled because its process was thought dead.
+ABANDONED = "abandoned"
+#: What the queries read of a row.
+_ASKED = (
+    "ts",
+    "status",
+    "cost_usd",
+    "cost_is_lower_bound",
+    "proposed_cost_usd",
+    "origin",
+)
+
+
 @dataclass(frozen=True)
 class UsageLedger:
     """Append/overwrite usage ledger over an injected ``MutableMapping``.
@@ -94,32 +107,69 @@ class UsageLedger:
     entry (its ``cost_usd`` is what ``spend_since`` sums). Entries need at least
     ``principal``, ``month`` (``YYYY-MM``), ``id``, and — for costed calls — ``ts``
     (ISO) and ``cost_usd``.
+
+    With ``remember_settled=True``, a row that says ``done`` or ``error`` is read from the
+    store once by this object, so that a question about thousands of rows lists their
+    names and reads only the new ones. Rows of other processes are seen as before. What is
+    not seen is a settled row that something else than this object changes later: leave it
+    off when you correct rows in place. A row that is removed counts no more, either way.
+
+    A store with ``keys_under(prefix)`` lists one person's rows without going through
+    everybody's.
     """
 
     store: MutableMapping
+    remember_settled: bool = False
+    _settled: dict = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def record(self, entry: dict) -> str:
         principal = safe_principal(entry["principal"])
         month = safe_key_component(str(entry["month"]), what="month")
         entry_id = safe_key_component(str(entry["id"]), what="id")
         key = f"{principal}/{month}/{entry_id}.json"
-        self.store[key] = entry
+        try:
+            self.store[key] = entry
+        finally:  # whatever the store has now, it is to be read again
+            self._settled.pop(key, None)
         return key
 
+    def _entry(self, key: str) -> dict:
+        """The row under *key*, or what the queries need of it, remembered."""
+        known = self._settled.get(key)
+        if known is not None:
+            return known
+        entry = self.store[key]
+        # An abandoned call may run in another process after all, and be settled again.
+        if (
+            self.remember_settled
+            and entry.get("status") in ("done", "error")
+            and entry.get("error") != ABANDONED
+        ):
+            self._settled[key] = {k: entry[k] for k in _ASKED if k in entry}
+        return entry
+
     def _entries_for(
-        self, principal: str, *, since_month: Optional[str] = None
+        self,
+        principal: str,
+        *,
+        since_month: Optional[str] = None,
+        origin: Optional[str] = None,
     ) -> Iterator[dict]:
-        """Yield a principal's entries, pruning by month (``YYYY-MM`` string order) so
-        a query scans only the relevant months, not the whole store."""
+        """Yield a principal's entries (those of one *origin*, when given), pruning by
+        month (``YYYY-MM`` string order) so a query scans only the relevant months, not
+        the whole store."""
         prefix = safe_principal(principal) + "/"
-        for key in list(self.store):
+        listing = getattr(self.store, "keys_under", None)
+        for key in list(self.store if listing is None else listing(prefix)):
             if not key.startswith(prefix):
                 continue
             if since_month is not None:
                 parts = key.split("/")
                 if len(parts) >= 2 and parts[1] < since_month:
                     continue
-            yield self.store[key]
+            entry = self._entry(key)
+            if origin is None or entry.get("origin") == origin:
+                yield entry
 
     def spend_since(
         self,
@@ -128,6 +178,7 @@ class UsageLedger:
         *,
         lower_bound_at_proposed: bool = False,
         started_at_proposed: bool = False,
+        origin: Optional[str] = None,
     ) -> float:
         """Total ``cost_usd`` across the principal's entries at/after ``since``.
 
@@ -137,12 +188,15 @@ class UsageLedger:
         counts at ``max(recorded cost, proposed_cost_usd)`` when the call carried a
         finite ``proposed_cost_usd`` estimate. With ``started_at_proposed=True`` so does
         a call under way (``status`` is ``"started"``), whose row has no cost yet. An
-        estimate below nothing counts as nothing. The defaults leave the sum unchanged.
+        estimate below nothing counts as nothing. With ``origin``, only calls made from
+        that page's origin count. The defaults leave the sum unchanged.
         """
         since = _as_utc(since)
         since_month = since.strftime("%Y-%m")
         total = 0.0
-        for entry in self._entries_for(principal, since_month=since_month):
+        for entry in self._entries_for(
+            principal, since_month=since_month, origin=origin
+        ):
             ts = _entry_ts(entry)
             if ts is None or ts >= since:
                 cost = _money(entry.get("cost_usd"))
@@ -158,12 +212,16 @@ class UsageLedger:
                     total += cost
         return total
 
-    def count_since(self, principal: str, since: datetime) -> int:
-        """Number of the principal's entries at/after ``since``."""
+    def count_since(
+        self, principal: str, since: datetime, *, origin: Optional[str] = None
+    ) -> int:
+        """Number of the principal's entries at/after ``since`` (from ``origin``)."""
         since = _as_utc(since)
         since_month = since.strftime("%Y-%m")
         n = 0
-        for entry in self._entries_for(principal, since_month=since_month):
+        for entry in self._entries_for(
+            principal, since_month=since_month, origin=origin
+        ):
             ts = _entry_ts(entry)
             if ts is None or ts >= since:
                 n += 1

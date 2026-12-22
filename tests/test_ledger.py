@@ -4,7 +4,12 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from enlace_metering.ledger import UsageLedger, safe_key_component, safe_principal
+from enlace_metering.ledger import (
+    ABANDONED,
+    UsageLedger,
+    safe_key_component,
+    safe_principal,
+)
 
 NOW = datetime(2026, 8, 15, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -161,5 +166,108 @@ def test_lower_bound_ignores_a_non_finite_or_bool_proposed():
     led = UsageLedger({})
     led.record(_lb_entry("a", cost=1.0, proposed=float("nan")))
     led.record(_lb_entry("b", cost=1.0, proposed=True))
-    got = led.spend_since("o@x.com", NOW - timedelta(hours=1), lower_bound_at_proposed=True)
+    got = led.spend_since(
+        "o@x.com", NOW - timedelta(hours=1), lower_bound_at_proposed=True
+    )
     assert got == pytest.approx(2.0)
+
+
+class _Counting(dict):
+    """A store that says which rows were read, and lists as a folder does."""
+
+    def __init__(self):
+        super().__init__()
+        self.read = []
+
+    def __getitem__(self, key):
+        self.read.append(key.rsplit("/", 1)[-1])
+        return dict(super().__getitem__(key))
+
+
+SINCE = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+
+def test_a_settled_row_is_read_once_and_the_sum_stays_right():
+    store = _Counting()
+    here, elsewhere = UsageLedger(store, remember_settled=True), UsageLedger(store)
+    for n in range(3):
+        here.record(_entry("ann", str(n), cost=1.0))
+    here.record({**_entry("ann", "run", status="started"), "proposed_cost_usd": 4.0})
+
+    def spent():
+        store.read.clear()
+        total = here.spend_since("ann", SINCE, started_at_proposed=True)
+        assert total == elsewhere.spend_since("ann", SINCE, started_at_proposed=True)
+        return total, sorted(store.read[: -len(store)])
+
+    assert spent() == (7.0, ["0.json", "1.json", "2.json", "run.json"])
+    assert spent() == (7.0, ["run.json"])  # its price is still to come
+    elsewhere.record(_entry("ann", "run", cost=2.0, status="error"))
+    elsewhere.record(_entry("ann", "new", cost=0.5))
+    assert spent() == (5.5, ["new.json", "run.json"])
+    assert spent() == (5.5, [])
+    assert here.count_since("ann", SINCE) == 5
+    here.record(_entry("ann", "0", cost=9.0))  # corrected through this ledger
+    del store["ann/2026-08/1.json"]
+    assert spent() == (12.5, ["0.json"])
+
+
+def test_what_is_remembered_answers_every_question_alike():
+    store = {}
+    ledgers = [UsageLedger(store, remember_settled=on) for on in (True, False)]
+    unknown = {"cost_is_lower_bound": True, "proposed_cost_usd": 3.0}
+    ledgers[0].record({**_entry("ann", "1", cost=0.0, status="error"), **unknown})
+    ledgers[0].record({**_entry("ann", "2", cost=1.0), "origin": "https://a.example"})
+    ledgers[0].record({**_entry("ann", "3", cost=1.0), "ts": "?"})
+    ledgers[0].record(_entry("ann", "4", cost=1.0, ts=NOW - timedelta(days=40)))
+    for _ in range(2):
+        for since in (SINCE, NOW - timedelta(hours=1), NOW + timedelta(hours=1)):
+            for options in (
+                {},
+                {"lower_bound_at_proposed": True},
+                {"origin": "https://a.example"},
+            ):
+                one, other = (x.spend_since("ann", since, **options) for x in ledgers)
+                assert one == other
+            one, other = (x.count_since("ann", since) for x in ledgers)
+            assert one == other
+
+
+def test_an_abandoned_call_that_ends_after_all_is_counted():
+    store = {}
+    ledger = UsageLedger(store, remember_settled=True)
+    ledger.record({**_entry("ann", "1", cost=0.0, status="error"), "error": ABANDONED})
+    assert ledger.spend_since("ann", SINCE) == 0
+    UsageLedger(store).record(_entry("ann", "1", cost=2.0))  # its own process
+    assert ledger.spend_since("ann", SINCE) == 2.0
+
+
+def test_a_row_whose_write_failed_is_read_again():
+    class Failing(dict):
+        def __setitem__(self, key, value):
+            super().__setitem__(key, value)
+            if value["cost_usd"] == 2.0:
+                raise OSError("written, and not known to be")
+
+    ledger = UsageLedger(Failing(), remember_settled=True)
+    ledger.record(_entry("ann", "1", cost=1.0))
+    assert ledger.spend_since("ann", SINCE) == 1.0
+    with pytest.raises(OSError):
+        ledger.record(_entry("ann", "1", cost=2.0))
+    assert ledger.spend_since("ann", SINCE) == 2.0
+
+
+def test_a_store_that_lists_one_person_is_asked_for_them_only():
+    class Folder(dict):
+        def keys_under(self, prefix):
+            asked.append(prefix)
+            return [k for k in super().__iter__() if k.startswith(prefix)]
+
+        def __iter__(self):
+            raise AssertionError("everybody's rows")
+
+    asked = []
+    ledger = UsageLedger(Folder())
+    ledger.record(_entry("Ann", "1", cost=1.0))
+    ledger.record(_entry("bob", "1", cost=5.0))
+    assert ledger.spend_since("ANN", SINCE) == 1.0 and asked == ["ann/"]

@@ -221,3 +221,30 @@ def test_a_call_dearer_than_the_whole_cap_is_told_so(policy):
         decision = policy(_req(spend=spend, proposed=proposed))
         assert (decision.allow, decision.call_too_large) == (False, too_large)
     assert policy(_req(spend=0, proposed=1.0)).allow
+
+
+def test_per_page_counts_each_pages_calls_by_itself():
+    from enlace_metering.ledger import UsageLedger
+
+    ledger = UsageLedger({})
+    rows = [("a", 2.0), ("a", 1.0), ("b", 0.5), (None, 4.0)]
+    for n, (page, cost) in enumerate(rows):
+        row = {"principal": "ann", "month": "2026-08", "id": str(n)}
+        ledger.record(
+            {**row, "ts": NOW.isoformat(), "cost_usd": cost, "origin": page}
+            if page
+            else {**row, "ts": NOW.isoformat(), "cost_usd": cost}
+        )
+
+    def ask(policy, origin, who="ann"):
+        return policy(P.GateRequest(who, ledger, NOW, 0.5, origin=origin)).allow
+
+    money = P.per_page(P.credit_cap(3.0))
+    calls = P.per_page(P.rolling_window_calls(2, window=timedelta(hours=1)))
+    for policy in (money, calls):
+        assert not ask(policy, "a") and ask(policy, "b") and ask(policy, "new")
+        assert not ask(policy, None)  # from no page: all of theirs
+        assert ask(policy, "a", who="bob")
+    assert not ask(P.credit_cap(3.0), "new")
+    option = P.per_page(P.credit_cap(3.0, lower_bound_at_proposed=True))
+    assert not ask(option, "a") and ask(option, "b")

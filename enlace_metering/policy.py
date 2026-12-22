@@ -21,7 +21,7 @@ tiered plans (e.g. the owner unlimited, everyone else a monthly cap).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Callable, Mapping, Optional, Protocol
 
@@ -37,7 +37,8 @@ class UsageQuery(Protocol):
     recorded figure. Policies pass it **only when opted in**, so a query object that
     predates the option (two positional arguments) keeps working.
     :func:`~enlace_metering.fuel.prepaid_balance` asks for more (``started_at_proposed``)
-    and needs a :class:`~enlace_metering.ledger.UsageLedger`.
+    and needs a :class:`~enlace_metering.ledger.UsageLedger`; so does :func:`per_page`
+    (``origin``).
     """
 
     def spend_since(
@@ -78,7 +79,8 @@ class GateRequest:
     (timezone-aware UTC) so policies are deterministic + testable; ``proposed_cost_usd``
     is this call's *estimated* cost when the host can estimate it (else ``None`` — the
     gate then blocks on already-accumulated usage, the "you've hit your limit" model);
-    ``tool`` is the operation name (for logging / per-tool policies).
+    ``tool`` is the operation name (for logging / per-tool policies); ``origin`` is the
+    page the call comes from, where there is one (:func:`per_page`).
     """
 
     principal: str
@@ -86,6 +88,7 @@ class GateRequest:
     now: datetime
     proposed_cost_usd: Optional[float] = None
     tool: Optional[str] = None
+    origin: Optional[str] = None
 
 
 #: A gating strategy: decide whether ``request`` may proceed. Pure — no I/O beyond
@@ -352,6 +355,39 @@ def per_principal(
     return policy
 
 
+@dataclass(frozen=True)
+class _UsageOfPage:
+    """The usage of a ledger that came from the pages of one origin."""
+
+    ledger: UsageQuery
+    origin: str
+
+    def spend_since(self, principal: str, since: datetime, **options) -> float:
+        return self.ledger.spend_since(principal, since, origin=self.origin, **options)
+
+    def count_since(self, principal: str, since: datetime) -> int:
+        return self.ledger.count_since(principal, since, origin=self.origin)
+
+
+def per_page(policy: GatePolicy) -> GatePolicy:
+    """*policy* for each page by itself: it sees only what was used from the page's origin.
+
+    So one site cannot use up what a person has for all of them:
+    ``require_all(balance_gate(left), per_page(credit_cap(1, period="day")))``. A call that
+    comes from no page (an MCP tool) is held against all that the person used.
+
+    A balance is not usage, and is the same for every page.
+    """
+
+    def page_policy(request: GateRequest) -> Decision:
+        if request.origin is not None:
+            seen = _UsageOfPage(request.ledger, request.origin)
+            request = replace(request, ledger=seen)
+        return policy(request)
+
+    return page_policy
+
+
 def require_all(*policies: GatePolicy) -> GatePolicy:
     """Allow only if every policy allows; first denial wins (AND / most-restrictive).
 
@@ -382,5 +418,6 @@ __all__ = [
     "rolling_window_calls",
     "balance_gate",
     "per_principal",
+    "per_page",
     "require_all",
 ]
