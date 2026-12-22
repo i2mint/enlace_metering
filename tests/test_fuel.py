@@ -7,6 +7,8 @@ closes the request in the middle of an answer can be played too.
 from __future__ import annotations
 
 import asyncio
+import errno
+import gc
 import json
 import logging
 import subprocess
@@ -25,6 +27,7 @@ from enlace_metering import (
     per_principal,
 )
 from enlace_metering.fuel import (
+    _THREADS,
     Ask,
     Caller,
     Finish,
@@ -154,12 +157,11 @@ class Shop:
 
     def seller(self, **options):
         """The same shop without the wire."""
+        options = {"balance": self.left, "call_model": answer, **options}
         return MeteredModel(
             ledger=self.ledger,
-            call_model=answer,
             price=price,
             models=["small"],
-            balance=self.left,
             max_output_tokens=20,
             **options,
         )
@@ -672,6 +674,182 @@ def test_a_usage_told_early_does_not_pay_for_what_comes_after(ends):
     assert "usage" not in said["messageMetadata"]
 
 
+def _ends_when_stopped(*told, last=None):
+    """A provider that takes the cancel for the end of its answer."""
+
+    async def call_model(ask):
+        for piece in told:
+            yield piece
+        try:
+            await asyncio.sleep(5)
+        except asyncio.CancelledError:
+            if last is not None:
+                yield last
+
+    return call_model
+
+
+@pytest.mark.parametrize("stop", ["silence", "closed"])
+@pytest.mark.parametrize(
+    "told, last",
+    [
+        (("half an ",), None),
+        ((Usage(12, 0), "half an "), None),
+        ((Usage(0, 0),), None),
+        (("half an ",), Usage(0, 0)),
+        (("half an ",), "answer"),
+    ],
+)
+def test_an_answer_that_ends_because_it_was_stopped_has_not_ended(stop, told, last):
+    shop = Shop(call_model=_ends_when_stopped(*told, last=last), silence_s=0.05)
+    if stop == "silence":
+        r = shop.complete()
+        text = any(isinstance(piece, str) for piece in told)
+        code = r.events[-2]["code"] if text else r.json["code"]
+        assert code == "busy"
+    else:
+        shop = Shop(call_model=_ends_when_stopped(*told, last=last))
+        asyncio.run(_closed_soon(shop.app))
+    (row,) = shop.rows
+    assert row["status"] == "error" and row["cost_is_lower_bound"] is True
+    assert row["error"] == ("TimeoutError" if stop == "silence" else "cancelled")
+    assert row["cost_usd"] > 0
+
+
+async def _closed_soon(app):
+    gone = asyncio.Event()
+    asyncio.get_running_loop().call_later(0.03, gone.set)
+    try:
+        await asyncio.wait_for(complete(app, close=gone), 3)
+    except BaseException as e:  # noqa: BLE001 - whatever a closed request ends in
+        assert not isinstance(e, asyncio.TimeoutError)
+
+
+@pytest.mark.parametrize("before", [(), ("Hello",)])
+def test_a_provider_s_own_timeout_or_cancel_is_its_failure(before):
+    """A connection that never opened costs nothing; what was said is paid."""
+
+    async def inner_cancelled(ask):
+        for piece in before:
+            yield piece
+        task = asyncio.ensure_future(asyncio.sleep(5))
+        task.cancel()
+        await task
+
+    for call_model, name in (
+        (_raises(OSError(errno.ETIMEDOUT, "no route"), *before), "TimeoutError"),
+        (_raises(asyncio.TimeoutError(), *before), "TimeoutError"),
+        (inner_cancelled, "CancelledError"),
+    ):
+        if name == "CancelledError" and not hasattr(asyncio.Task, "cancelling"):
+            continue  # nobody can tell there: it is paid, as a stop
+        shop = Shop(call_model=call_model)
+        shop.complete()
+        (row,) = shop.rows
+        assert (row["status"], row["error"]) == ("error", name)
+        assert (row["cost_usd"] > 0) == bool(before)
+
+        async def without_the_wire(model):
+            return [p async for p in model.complete(Caller(ANN), Ask("Hi"))]
+
+        with pytest.raises(FuelRefused):  # a cancel would be taken for the host's own
+            asyncio.run(without_the_wire(Shop().seller(call_model=call_model)))
+
+
+@pytest.mark.parametrize("end", [SystemExit, KeyboardInterrupt])
+def test_a_provider_that_ends_the_program_is_not_quoted(caplog, end):
+    shop = Shop(call_model=_raises(end("sk-SECRET")))
+    with pytest.raises(BaseException) as raised:
+        shop.complete()
+        gc.collect()
+    assert not isinstance(raised.value, Exception)
+    del raised
+    gc.collect()
+    assert "SECRET" not in caplog.text
+    assert [row["status"] for row in shop.rows] == ["error"]
+
+
+@pytest.mark.skipif(
+    not hasattr(asyncio.Task, "cancelling"), reason="nobody can tell before 3.11"
+)
+@pytest.mark.parametrize("closing", ["raises", "returns", "fails"])
+@pytest.mark.parametrize(
+    "said", ["Hello", "x" * 5000]
+)  # then silent, or cut for length
+def test_a_cancel_is_never_lost_in_a_provider_s_closing(closing, said):
+    """Without the wire too: who asked the call to stop hears that it stopped."""
+
+    async def call_model(ask):
+        try:
+            yield said
+            await asyncio.sleep(5)
+        finally:
+            try:
+                await asyncio.sleep(0.2)
+            except asyncio.CancelledError:
+                if closing == "raises":
+                    raise
+                if closing == "fails":
+                    raise ValueError("sk-SECRET") from None
+
+    model = Shop().seller(call_model=call_model, silence_s=0.02)
+
+    async def cancelled_while_it_closes():
+        async def call():
+            return [p async for p in model.complete(Caller(ANN), Ask("Hi"))]
+
+        task = asyncio.ensure_future(call())
+        await asyncio.sleep(0.1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(cancelled_while_it_closes())
+
+
+def test_a_hello_that_is_closed_takes_no_other_s_answer():
+    """Also while the reading they share waits for a free thread."""
+    held, shop = threading.Event(), Shop()
+    busy = [_THREADS.submit(held.wait, 5) for _ in range(_THREADS._max_workers)]
+
+    async def two():
+        ask = [ask_app(shop.app, "GET", "/hello") for _ in range(2)]
+        first, second = [asyncio.ensure_future(one) for one in ask]
+        await asyncio.sleep(0.02)
+        first.cancel()
+        await asyncio.sleep(0.02)
+        held.set()
+        return await second
+
+    assert asyncio.run(two()).status == 200
+    assert all(one.result() for one in busy)
+
+
+def test_a_closing_that_is_cancelled_by_itself_does_not_undo_the_answer():
+    class Pieces:
+        def __init__(self, ask):
+            self.told = iter(["Hello", Usage(12, 3)])
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            try:
+                return next(self.told)
+            except StopIteration:
+                raise StopAsyncIteration from None
+
+        async def aclose(self):
+            raise asyncio.CancelledError
+
+    if not hasattr(asyncio.Task, "cancelling"):
+        pytest.skip("nobody can tell before 3.11")
+    shop = Shop(call_model=Pieces)
+    r = shop.complete()
+    assert r.events[-2]["type"] == "finish"
+    assert [row["status"] for row in shop.rows] == ["done"]
+
+
 @pytest.mark.parametrize("wrong", [RuntimeError(SECRET), BaseExceptionLike(SECRET)])
 def test_a_failure_to_close_does_not_change_how_the_answer_ended(caplog, wrong):
     async def cut(ask):
@@ -1019,13 +1197,14 @@ def test_one_person_has_a_few_requests_at_once_and_holds_up_nobody():
     assert shop.complete().status == 200  # their turns are given back
 
 
-def test_the_calls_under_way_do_not_hide_the_fuel_from_a_page():
-    """byok takes a hello that is refused for an endpoint that has nothing to sell."""
+def test_the_hellos_of_one_person_are_answered_and_take_one_thread():
+    """byok takes a hello that is refused, or late, for an endpoint that has nothing to
+    sell: neither this person's own calls nor another's hellos may be in its way."""
     held, asked = threading.Event(), []
 
     def balance(who):
         asked.append(who)
-        if len(asked) > 4:
+        if who == ANN and asked.count(ANN) > 4:
             held.wait(5)
         return 100.0
 
@@ -1041,16 +1220,22 @@ def test_the_calls_under_way_do_not_hide_the_fuel_from_a_page():
         calls = [asyncio.ensure_future(complete(shop.app)) for _ in range(4)]
         while len(asked) < 4:
             await asyncio.sleep(0.01)
-        ask = [ask_app(shop.app, "GET", "/hello") for _ in range(20)]
+        ask = [ask_app(shop.app, "GET", "/hello") for _ in range(40)]
         hellos = [asyncio.ensure_future(one) for one in ask]
         await asyncio.sleep(0.05)
+        hellos.pop().cancel()  # one page that is closed takes no other's answer
+        bob = ask_app(shop.app, "GET", "/hello", user="bob@example.com")
+        assert (await asyncio.wait_for(bob, 1)).status == 200
+        assert not any(one.done() for one in hellos)
         held.set()
         go.set()
         return await asyncio.gather(*hellos), await asyncio.gather(*calls)
 
     hellos, calls = asyncio.run(crowd())
     assert [r.status for r in calls] == [200] * 4
-    assert sorted(r.status for r in hellos) == [200] * 16 + [429] * 4
+    assert [r.status for r in hellos] == [200] * 39
+    assert asked.count(ANN) == 5  # four calls, and one reading for all the hellos
+    assert hello(shop.app).status == 200 and asked.count(ANN) == 6  # not kept
 
 
 def test_a_name_in_capitals_is_the_same_person_without_the_wire_too():

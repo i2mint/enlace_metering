@@ -63,7 +63,7 @@ import time
 import uuid
 import weakref
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
@@ -104,8 +104,6 @@ DFLT_SILENCE_S = 120.0
 DFLT_BODY_S = 30.0
 #: How many calls of one person run side by side.
 DFLT_AT_ONCE = 4
-#: How many hellos may, for each of those calls.
-_HELLOS_PER_CALL = 4
 #: Tokens that a provider may add around the texts it is given.
 FRAMING_TOKENS = 64
 #: An answer with more characters than this for each token it was allowed is not keeping
@@ -504,6 +502,8 @@ async def _stream(pieces: AsyncIterator, receive, send, headers: list) -> None:
         waiting.put_nowait(_Gone())
 
     running = asyncio.ensure_future(run())
+    # Seen, or asyncio logs it, words and all: a provider may raise SystemExit("key ...").
+    running.add_done_callback(lambda task: task.cancelled() or task.exception())
     watching = asyncio.ensure_future(until_closed())
     try:
         while True:
@@ -536,25 +536,41 @@ async def _stream(pieces: AsyncIterator, receive, send, headers: list) -> None:
 @asynccontextmanager
 async def _closed_after(pieces: AsyncIterator):
     """*pieces*, closed at the end if they can be: a plain iterator cannot. What goes
-    wrong in the closing is logged, and changes nothing of how the answer ended."""
+    wrong in the closing is logged, and changes nothing of how the answer ended; a cancel
+    that comes meanwhile is passed on, whatever the closing makes of it."""
+    before = _cancels()
     try:
         yield pieces
     finally:
-        close = getattr(pieces, "aclose", None)
-        if close is not None:
-            try:
+        close, failure = getattr(pieces, "aclose", None), None
+        try:
+            if close is not None:
                 await close()
-            except _ENDS:
-                raise
-            except BaseException as e:  # noqa: BLE001 - as in a task group's
-                _log_error("closing the call", e)
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException as e:  # noqa: BLE001 - as in a task group's
+            failure = e
+        if _is_given_up(before, failure):
+            raise asyncio.CancelledError from None
+        if failure is not None:
+            _log_error("closing the call", failure)
 
 
-def _is_given_up() -> bool:
-    """Whether the call of this task was cancelled, whatever was raised instead."""
-    task = asyncio.current_task()
-    cancelling = getattr(task, "cancelling", lambda: 0)  # since Python 3.11
-    return task in _given_up or cancelling() > 0
+def _cancels() -> Optional[int]:
+    """How often this task was asked to stop; ``None`` before Python 3.11: nobody knows."""
+    count = getattr(asyncio.current_task(), "cancelling", None)
+    return None if count is None else count()
+
+
+def _is_given_up(before: Optional[int], e: Optional[BaseException] = None) -> bool:
+    """Whether this task was asked to stop since *before* (:func:`_cancels`), whatever was
+    raised instead. A :class:`~asyncio.CancelledError` *e* may be a provider's own, from a
+    task inside it: where nobody can tell, it is taken for ours."""
+    if asyncio.current_task() in _given_up:
+        return True
+    if before is None:
+        return isinstance(e, asyncio.CancelledError)
+    return _cancels() > before
 
 
 @asynccontextmanager
@@ -784,31 +800,41 @@ class MeteredModel:
         self.policy = require_all(*gates)
         self.at_once, self.count_tokens = at_once, count_tokens
         self._running: Counter = Counter()
+        self._reading: dict[str, Future] = {}
         self._counting = threading.Lock()
 
     @contextmanager
-    def _turn(self, *whose, most: int):
-        """One of the few requests of a kind that a person may have under way."""
+    def _turn(self, who: str):
+        """One of the few calls that a person may have under way."""
         with self._counting:
-            if self._running[whose] >= most:
+            if self._running[who] >= self.at_once:
                 raise FuelRefused("rate_limit")
-            self._running[whose] += 1
+            self._running[who] += 1
         try:
             yield
         finally:
             with self._counting:
-                self._running[whose] -= 1
-                if not self._running[whose]:
-                    del self._running[whose]
+                self._running[who] -= 1
+                if not self._running[who]:
+                    del self._running[who]
+
+    async def _left(self, who: str) -> float:
+        """The balance of *who*. Whoever asks while it is being read waits for that one
+        reading: many hellos of one person take one thread, and none is refused."""
+        with self._counting:
+            reading = self._reading.get(who)
+            if reading is None:
+                inside = contextvars.copy_context()
+                reading = _THREADS.submit(inside.run, self.balance, who)
+                self._reading[who] = reading
+                reading.add_done_callback(lambda _: self._reading.pop(who, None))
+        return await asyncio.shield(asyncio.wrap_future(reading))
 
     async def hello(self, caller: Caller) -> Mapping[str, Any]:
         fuel = {"label": self.label, "unit": self.unit}
         if self.balance is None:
             return fuel
-        who = safe_principal(caller.principal)
-        # Counted apart: a page that cannot ask takes it that there is no fuel at all.
-        with self._turn("hello", who, most=self.at_once * _HELLOS_PER_CALL):
-            left = await _to_its_end(lambda: self.balance(who))
+        left = await self._left(safe_principal(caller.principal))
         if left <= 0:
             raise FuelRefused("no_credit")
         return {**fuel, "balance": self._sold(left)}
@@ -826,8 +852,9 @@ class MeteredModel:
         used: Optional[Usage] = None
         untold: list[str] = []  # said since the usage was last told
         room = ask.max_output_tokens * MOST_CHARS_PER_TOKEN
-        ran, ended, too_late = False, False, lambda: False
-        with self._turn("complete", caller.principal, most=self.at_once):
+        ran, ended, stopped, too_late = False, False, True, lambda: False
+        before = _cancels()
+        with self._turn(caller.principal):
             try:
                 await _to_its_end(lambda: self._admit(row, caller, ask))
                 ran = True
@@ -837,31 +864,42 @@ class MeteredModel:
                             async with _no_longer_than(self.silence_s) as too_late:
                                 piece = await pieces.__anext__()
                         except StopAsyncIteration:
+                            if too_late():  # it ended because we stopped it
+                                raise asyncio.TimeoutError from None
                             break
                         if isinstance(piece, Usage):
                             used, untold = _checked_usage(piece), []
                         elif isinstance(piece, str):
                             untold.append(piece)
                             room -= len(piece)
-                            yield piece
                         else:
                             raise TypeError("a model yields texts and Usage")
+                        if too_late():
+                            raise asyncio.TimeoutError
+                        if isinstance(piece, str):
+                            yield piece
                 ended = True
             except (GeneratorExit, KeyboardInterrupt, SystemExit):
                 raise
             except BaseException as e:  # noqa: BLE001 - as in a task group's
-                if isinstance(e, asyncio.TimeoutError) or too_late():
+                if _is_given_up(before, e):
+                    row["error"] = "cancelled"
+                    raise asyncio.CancelledError from None
+                if too_late():
                     row["error"] = "TimeoutError"
                     raise FuelRefused("busy") from None
-                if isinstance(e, asyncio.CancelledError) or _is_given_up():
-                    row["error"] = "cancelled"
-                else:
-                    known = isinstance(e, FuelRefused)
-                    row["error"] = e.code if known else type(e).__name__
+                stopped = False  # it is the provider's own doing
+                known = isinstance(e, FuelRefused)
+                row["error"] = e.code if known else type(e).__name__
+                if isinstance(e, asyncio.CancelledError):  # of a task inside it
+                    raise FuelRefused("failed") from None
+                if isinstance(e, (TimeoutError, asyncio.TimeoutError)):  # its own limit
+                    raise FuelRefused("busy") from None
                 raise
             finally:
                 if "id" in row:  # it was written: say what became of it
-                    cost = self._settled(ask, row, used, untold, ran=ran, ended=ended)
+                    how = dict(ran=ran, ended=ended, stopped=stopped)
+                    cost = self._settled(ask, row, used, untold, **how)
                     await _to_its_end(lambda: self._settle(row, cost))
         metadata: dict = {"model": ask.model, "cost": self._sold(row["cost_usd"])}
         reason = "stop"
@@ -939,9 +977,10 @@ class MeteredModel:
             raise FuelRefused("busy") from None
         row.update(new)
 
-    def _settled(self, ask, row, used, untold: list, *, ran, ended) -> dict:
+    def _settled(self, ask, row, used, untold: list, *, ran, ended, stopped) -> dict:
         """What the row says at the end. A call whose usage was not told to the last word
-        counts the most it can have used, and says that this is no exact figure."""
+        counts the most it can have used, and says that this is no exact figure. One that
+        did not end was *stopped* from here, or else failed by itself."""
         if not ran:
             return {"status": "error", "error": "cancelled", "cost_usd": 0.0}
         fields: dict = {"status": "done" if ended else "error"}
@@ -950,8 +989,7 @@ class MeteredModel:
         exact = ended and used is not None and not any(untold)
         if not exact:
             fields["cost_is_lower_bound"] = True
-            refused = row.get("error") not in (None, "TimeoutError", "cancelled")
-            if refused and used is None and not untold:
+            if not ended and not stopped and used is None and not untold:
                 return {**fields, "cost_usd": 0.0}  # by the provider, before any work
         try:
             if not exact:

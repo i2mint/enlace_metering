@@ -171,6 +171,7 @@ def credit_cap(
                 f"{period}ly credit cap of ${usd_per_period:.2f} reached "
                 f"(spent ${spent:.2f} this {period})",
                 remaining_usd=remaining,
+                call_too_large=proposed > usd_per_period,
             )
         return Decision(
             True,
@@ -212,6 +213,7 @@ def rolling_window_cap(
                 f"rolling-window cap of ${usd:.2f} / {window} reached "
                 f"(spent ${spent:.2f} in the last {window})",
                 remaining_usd=remaining,
+                call_too_large=proposed > usd,
             )
         return Decision(
             True,
