@@ -53,6 +53,47 @@ All are constructors returning a `GatePolicy`; compose with `require_all` / `per
 
 Forward-looking gating (deny a call that *would* cross a cap) needs a proposed-cost estimate — pass `estimate_cost=(tool, args) -> usd|None` to the middleware. Without one, caps block on already-accumulated usage ("you've hit your limit"). Pass `is_free_call=(tool, args) -> bool` to keep a capped caller's free forms (dry-run previews, zero-cost paths): a call it marks free is recorded (`free_call: true`) but skips every policy (cap, call count, tiers). The predicate sees the raw client arguments before the tool's own coercion, so accept only strict values (`args.get("dry_run") is True`, never truthiness: `"false"` is truthy until the tool coerces it); a free call that then reports a cost is flagged `free_call_spent` and logged. It fails closed (an exception or any non-`True` answer gates the call), and any schema it needs must be looked up server-side, never taken from the client.
 
+## Sell model calls to a web page: a `fuel/1` endpoint
+
+A page that uses [byok](https://github.com/addaix/byok) can take its AI from an endpoint that holds the provider's key, so the page has none. `mk_fuel_proxy` is that endpoint: an ASGI app that speaks byok's [`fuel/1`](https://github.com/addaix/byok/blob/main/docs/endpoint.md), asks who is signed in, checks what they have left, streams the model's answer and records what it cost.
+
+```python
+from enlace_metering import UsageLedger, mk_fuel_proxy, prepaid_balance
+from enlace_metering.fuel import Usage
+
+async def call_model(ask):            # your provider, with your key
+    yield "Hello "
+    yield "there"
+    yield Usage(input_tokens=12, output_tokens=2)
+
+ledger = UsageLedger(store={})
+fuel = mk_fuel_proxy(
+    ledger=ledger,
+    call_model=call_model,
+    price=lambda model, used: (used.input_tokens * 1 + used.output_tokens * 5) / 1e6,  # USD
+    models=["small-model"],                      # what a page may ask for; the first is the default
+    origins=["https://apps.example.com"],        # the pages that may call
+    balance=prepaid_balance(ledger, granted=lambda who: 5.00),   # USD bought, less what was spent
+    credits_per_usd=100,                         # shown and sold in credits
+)
+app.mount("/api/fuel", fuel)                     # any ASGI host
+```
+
+| Question | Answer |
+|---|---|
+| Who pays? | the account that `principal_of(scope)` names; by default the one enlace_auth signed in. Nobody signed in, or a shared password: 401 |
+| Which pages? | those in `origins` only, checked on every call; there is no "any" |
+| What if calls run side by side? | each is recorded at the most it can cost before it runs, so together they cannot pass the balance; the real cost replaces it at the end |
+| What if a page closes, or the provider fails half-way? | the model is stopped, and what was used so far is counted (`cost_is_lower_bound`) |
+| What if the ledger, the price or the balance cannot be told? | no call runs |
+| What does an error say? | one of the wire's codes. A provider's own words are neither sent, nor logged, nor recorded |
+
+Any [policy](#policies-the-strategy-library) can stand beside the balance or in its place (`policy=rolling_window_calls(20)`). A handler of your own can stand behind the wire (`fuel_app(handler, origins=…)`), and the metering can be used without it (`MeteredModel`).
+
+Behind [enlace_auth](https://github.com/i2mint/enlace_auth), a `POST` needs its `X-CSRF-Token` header: give byok's `endpointSource` a `fetch` that adds it. The check and the first record are one step within a process; with several worker processes on one ledger, calls in different ones can pass a balance together, by at most what they cost.
+
+No provider and no price list ship here: `call_model` and `price` are yours.
+
 ## Ledger layout
 
 Keyed `{principal}/{YYYY-MM}/{id}.json` so "what did X spend this month" is a cheap subtree scan. The middleware writes **write-ahead** (`started` → `done`/`error` under one id): a costed call never spends on a shared key without a recoverable trace. A call that spends and *then* fails still counts: the `error` row's `cost_usd` is read off the exception (`partial_spend`: the exception, or a `spend_receipt`/`weave_receipt` it carries (an object or a mapping), anywhere on its cause chain, with a `cost_usd_actual`/`cost_usd` attribute), and `cost_is_lower_bound` marks a row that may undercount. A *done* row is flagged the same way when its result reports `has_unknown_costs: true` (with or without a figure: `cost_usd_actual: null` is recorded as `0.0` and flagged, never read as free; a negative or non-finite figure is skipped and flags the row); an `extract_cost=` override may return a float, `None` or a `PartialSpend`. Override with `extract_partial_spend=`. The store is injected, so it grows from a local `dol.Files` to `s3dol`/`sqldol` without touching callers.
