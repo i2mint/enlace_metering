@@ -31,6 +31,7 @@ from .policy import (
     call_count_cap,
     credit_cap,
     per_call_cap,
+    per_page,
     per_principal,
     require_all,
     rolling_window_calls,
@@ -100,6 +101,7 @@ __all__ = [
     "rolling_window_calls",
     "balance_gate",
     "per_principal",
+    "per_page",
     "require_all",
     # ledger (the meter)
     "UsageLedger",

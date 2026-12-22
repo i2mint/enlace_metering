@@ -81,7 +81,7 @@ from typing import (
     Union,
 )
 
-from .ledger import UsageLedger, _entry_ts, one_at_a_time, safe_principal
+from .ledger import ABANDONED, UsageLedger, _entry_ts, one_at_a_time, safe_principal
 from .policy import (
     Decision,
     GatePolicy,
@@ -614,8 +614,8 @@ def prepaid_balance(
     The ledger is the only record of what was spent. Calls under way are included at what
     they were expected to cost: a tool of :class:`MeteringMiddleware` too, when it was given
     an ``estimate_cost`` (without one it counts once it has ended). All of the person's
-    rows are read each time: with thousands of them, keep a total of your own and give
-    that as the balance.
+    rows are read each time: with thousands of them, give the ledger
+    ``remember_settled=True``, which reads each settled one once.
 
     >>> ledger = UsageLedger({})
     >>> row = {"principal": "ann", "month": "2026-01", "id": "1"}
@@ -691,7 +691,7 @@ def settle_abandoned(
         with one_at_a_time(ledger, row["principal"]):
             row = dict(ledger.store[key])
             if row["status"] == "started":  # it has not ended meanwhile
-                ended = {"status": "error", "error": "abandoned", "cost_usd": 0.0}
+                ended = {"status": "error", "error": ABANDONED, "cost_usd": 0.0}
                 ledger.record({**row, **ended, "cost_is_lower_bound": True})
                 settled += 1
     return settled
@@ -963,6 +963,7 @@ class MeteredModel:
                 now=self.now(),
                 proposed_cost_usd=most,
                 tool=new["tool"],
+                origin=caller.origin,
             )
             with one_at_a_time(self.ledger, caller.principal):
                 decision = self.policy(request)
