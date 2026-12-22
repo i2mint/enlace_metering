@@ -177,12 +177,19 @@ _locks: "weakref.WeakValueDictionary" = weakref.WeakValueDictionary()
 _finding_a_lock = threading.Lock()
 
 
-@contextmanager
-def one_at_a_time(ledger: UsageLedger, principal: str) -> Iterator[None]:
-    """Alone with the rows of *principal*, whoever asks on this store in this process: a
-    check and the row it lets in are one step, for tools and AI calls alike."""
+def lock_of(ledger: UsageLedger, principal: str) -> threading.RLock:
+    """The lock on the rows of *principal*, the same for whoever asks on this store in
+    this process: with it, a check and the row it lets in are one step, for tools and AI
+    calls alike. Its holder may need the event loop (a balance that asks an async client),
+    so never block the loop on it: try, and sleep in between."""
     store = getattr(ledger, "store", ledger)
     with _finding_a_lock:
-        lock = _locks.setdefault((id(store), str(principal).lower()), threading.RLock())
-    with lock:
+        key = id(store), str(principal).lower()
+        return _locks.setdefault(key, threading.RLock())
+
+
+@contextmanager
+def one_at_a_time(ledger: UsageLedger, principal: str) -> Iterator[None]:
+    """Hold :func:`lock_of`, waiting for it: from a worker thread only."""
+    with lock_of(ledger, principal):
         yield

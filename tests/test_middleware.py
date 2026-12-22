@@ -1343,6 +1343,87 @@ def test_a_cancelled_tool_that_told_its_cost_counts_at_it(monkeypatch):
     assert "cost_is_lower_bound" not in row
 
 
+def test_the_loop_goes_on_while_a_tool_waits_for_its_turn(monkeypatch):
+    """Who holds the turn may need the loop: a balance that asks an async client."""
+    ledger = UsageLedger({})
+    mw = MeteringMiddleware(
+        ledger,
+        policy=unlimited(),
+        allowed={"owner@x.com"},
+        metered_tools={"render"},
+    )
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+
+    async def _next(ctx):
+        return _Result({})
+
+    async def both():
+        loop, held = asyncio.get_running_loop(), threading.Event()
+        free_ran = asyncio.Event()
+
+        def ai_call():
+            with one_at_a_time(ledger, "owner@x.com"):
+                held.set()
+                asyncio.run_coroutine_threadsafe(free_ran.wait(), loop).result(10)
+                return len(ledger.store)
+
+        ai = asyncio.create_task(asyncio.to_thread(ai_call))
+        while not held.is_set():
+            await asyncio.sleep(0.001)
+        tool = asyncio.create_task(mw.on_call_tool(_Ctx("render"), _next))
+        await asyncio.sleep(0.05)
+        await mw.on_call_tool(_Ctx("free"), _next)  # is not checked: waits for nobody
+        assert not tool.done()
+        free_ran.set()
+        seen = await ai
+        await tool
+        return seen
+
+    assert _run(both()) == 1
+    assert len(ledger.store) == 2
+
+
+@pytest.mark.parametrize("told, counts", [(None, 3.0), (0.42, 3.0), (4.0, 4.0)])
+def test_a_cancelled_tool_that_told_half_its_cost_counts_at_its_estimate(
+    monkeypatch, told, counts
+):
+    def extract(exc):
+        if told is None:
+            raise AttributeError("no receipt")
+        return mw_mod.PartialSpend(told, lower_bound=True)
+
+    store = {}
+    mw = MeteringMiddleware(
+        UsageLedger(store),
+        policy=unlimited(),
+        allowed={"owner@x.com"},
+        estimate_cost=lambda tool, args: 3.0,
+        extract_partial_spend=extract,
+    )
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+
+    async def _stopped(ctx):
+        raise asyncio.CancelledError()
+
+    with pytest.raises(asyncio.CancelledError):
+        _run(mw.on_call_tool(_Ctx("render"), _stopped))
+    [row] = store.values()
+    assert row["cost_usd"] == pytest.approx(counts)
+    assert row["cost_is_lower_bound"] is True
+
+
+def test_a_store_that_cannot_be_reached_refuses_in_the_same_words(monkeypatch):
+    class Ledger:
+        @property
+        def store(self):
+            raise ConnectionError("db down: postgres://u:pw@h")
+
+    mw = MeteringMiddleware(Ledger(), policy=unlimited(), allowed={"owner@x.com"})
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+    with pytest.raises(ToolError, match="^usage ledger unavailable; refusing to run"):
+        _run(mw.on_call_tool(_Ctx("render"), None))
+
+
 def test_a_tool_and_an_ai_call_cannot_pass_one_balance_together(monkeypatch):
     """Whoever checks holds the person's rows until its own row is there."""
     ledger = UsageLedger({})
