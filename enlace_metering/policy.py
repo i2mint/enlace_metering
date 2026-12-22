@@ -53,12 +53,14 @@ class UsageQuery(Protocol):
 class Decision:
     """A gate outcome. ``allow`` is the verdict; ``reason`` is a human-facing
     explanation (surfaced to the caller on denial, and useful as a remaining-budget
-    note on approval). ``remaining_usd`` is set by cap policies when meaningful.
+    note on approval). ``remaining_usd`` is set by cap policies when meaningful, and
+    ``call_too_large`` by one that will refuse this call whenever it is made.
     """
 
     allow: bool
     reason: str = ""
     remaining_usd: Optional[float] = None
+    call_too_large: bool = False
 
     def __bool__(self) -> bool:  # so `if policy(req): ...` reads naturally
         return self.allow
@@ -233,6 +235,7 @@ def per_call_cap(usd: float) -> GatePolicy:
                 False,
                 f"this call's estimated ${proposed:.2f} exceeds the "
                 f"per-call cap of ${usd:.2f}",
+                call_too_large=True,
             )
         return Decision(True, f"within the ${usd:.2f} per-call cap")
 

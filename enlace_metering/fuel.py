@@ -31,11 +31,19 @@ in two parts that know nothing of each other's business:
 most the call can cost (every byte of the prompt as a token, and the whole output cap), so
 calls that run side by side cannot together pass a cap or a balance that each would pass
 alone. The row is then rewritten with the real cost. If the process dies in between, or
-the ledger cannot be written then, the row stays at that highest figure: never free.
+the ledger cannot be written then, the row stays at that highest figure: never free, until
+:func:`settle_abandoned` is run.
 
-**Limits.** The check and the first row are one step within a process (a lock); several
-processes sharing a store can each let one call through at the same moment. Pictures,
-tools and history are not part of ``fuel/1``.
+**What a page that closes early pays.** What the model told of its usage, and for the rest
+the most it can have been (*count_tokens*), or closing before the last word would be a way
+to pay less. A provider that tells what it read before it answers, as some do, makes that
+exact for the prompt.
+
+**Limits.** The check and the first row are one step for each person within a process (a
+lock); several processes sharing a store can each let one call through at the same moment,
+and so can calls of different people for a policy that adds up everybody's spending. The
+store must replace a row in one step: a row half written, and left so, refuses that
+person's later calls. Pictures, tools and history are not part of ``fuel/1``.
 
 Dependency-free: plain ASGI, for any server that runs asyncio.
 """
@@ -43,17 +51,21 @@ Dependency-free: plain ASGI, for any server that runs asyncio.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import inspect
-import itertools
 import json
 import logging
 import math
 import re
 import threading
 import time
-from contextlib import aclosing
+import uuid
+import weakref
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import (
     Any,
     AsyncIterator,
@@ -67,8 +79,15 @@ from typing import (
     Union,
 )
 
-from .ledger import UsageLedger, safe_principal
-from .policy import GatePolicy, GateRequest, balance_gate, require_all, unlimited
+from .ledger import UsageLedger, _entry_ts, safe_principal
+from .policy import (
+    Decision,
+    GatePolicy,
+    GateRequest,
+    balance_gate,
+    require_all,
+    unlimited,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -80,8 +99,19 @@ MAX_BODY = 256 * 1024
 DFLT_MAX_OUTPUT_TOKENS = 1024
 #: How long a model may stay silent before the call is given up, in seconds.
 DFLT_SILENCE_S = 120.0
-#: Rough characters per token, for a call that ended before its usage was known.
-CHARS_PER_TOKEN = 4
+#: How long a page may take to send its request, in seconds.
+DFLT_BODY_S = 30.0
+#: How many requests of one person run side by side.
+DFLT_AT_ONCE = 4
+#: Tokens that a provider may add around the texts it is given.
+FRAMING_TOKENS = 64
+#: An answer with more characters than this for each token it was allowed is not keeping
+#: to ``max_output_tokens``: it is cut there.
+MOST_CHARS_PER_TOKEN = 64
+#: The answer is handed over once so many of its pieces wait to be sent.
+_PIECES_AHEAD = 32
+#: Where the ledger, the policy and the balance are asked, apart from the host's threads.
+_THREADS = ThreadPoolExecutor(max_workers=16, thread_name_prefix="enlace-fuel")
 
 #: What each refusal code is as an HTTP status, before a stream starts, and the one
 #: sentence that goes with it. A provider's own words are never sent.
@@ -99,14 +129,22 @@ _FINISH_REASONS = ("stop", "length", "content-filter")
 
 class FuelRefused(Exception):
     """A call that is not answered, with the wire's *code* (one of :data:`REFUSALS`).
+    *sentence*, if given, is what the page is told.
 
     >>> FuelRefused("no_credit").status, FuelRefused("what?").code
     (402, 'failed')
     """
 
-    def __init__(self, code: str, *, status: Optional[int] = None):
+    def __init__(
+        self,
+        code: str,
+        *,
+        status: Optional[int] = None,
+        sentence: Optional[str] = None,
+    ):
         self.code = code if code in REFUSALS else "failed"
-        dflt_status, self.sentence = REFUSALS[self.code]
+        dflt_status, dflt_sentence = REFUSALS[self.code]
+        self.sentence = sentence or dflt_sentence
         self.status = status or dflt_status
         super().__init__(self.code)
 
@@ -132,7 +170,10 @@ class Ask:
 @dataclass(frozen=True)
 class Usage:
     """What a call used so far, in tokens. A model may say it several times: the last
-    one counts. *finish_reason* is ``stop``, ``length`` or ``content-filter``."""
+    one counts. *finish_reason* is ``stop``, ``length`` or ``content-filter``.
+
+    One that thinks before it speaks should say it as it goes: nothing else tells what a
+    call that is given up had used by then."""
 
     input_tokens: int = 0
     output_tokens: int = 0
@@ -245,6 +286,7 @@ def fuel_app(
     origins: Iterable[str],
     principal_of: PrincipalOf = signed_in_user,
     max_body: int = MAX_BODY,
+    body_s: float = DFLT_BODY_S,
 ):
     """The ASGI app that speaks ``fuel/1`` for *handler*: ``GET /hello``, ``POST /complete``.
 
@@ -252,8 +294,9 @@ def fuel_app(
     needs one of them in its ``Origin`` and a JSON body, so no other page can spend a
     signed-in person's credit; there is no way to allow every page. *principal_of* tells
     who is calling from the ASGI scope (default: enlace_auth's signed-in account); nobody
-    is a 401. Whatever goes wrong inside is answered with a code of the wire, and only
-    the kind of the error is logged.
+    is a 401. A body longer than *max_body* bytes, or not there after *body_s* seconds, is
+    refused. Whatever goes wrong inside is answered with a code of the wire, and only the
+    kind of the error is logged.
     """
     allowed = _checked_origins(origins)
 
@@ -285,16 +328,27 @@ def fuel_app(
             raise FuelRefused("failed", status=415)
         caller = await caller_of(scope, origin)
         try:
-            ask = parse_ask(await _read_body(receive, max_body))
+            async with _no_longer_than(body_s):
+                body = await _read_body(receive, max_body)
+            ask = parse_ask(body)
+        except asyncio.TimeoutError:
+            raise FuelRefused("failed", status=408) from None
         except ValueError:
             raise FuelRefused("failed", status=400) from None
         await _stream(handler.complete(caller, ask), receive, send, cors)
 
-    async def app(scope, receive, send) -> None:
+    async def app(scope, receive, send_it) -> None:
         if scope["type"] == "lifespan":
-            return await _no_lifespan(receive, send)
+            return await _no_lifespan(receive, send_it)
         if scope["type"] != "http":
-            return await send({"type": "websocket.close", "code": 1000})
+            return await send_it({"type": "websocket.close", "code": 1000})
+        begun = False
+
+        async def send(message) -> None:
+            nonlocal begun
+            begun = True
+            await send_it(message)
+
         headers, origin = _headers_of(scope)
         cors = [(b"vary", b"Origin")]
         if origin in allowed:
@@ -324,6 +378,8 @@ def fuel_app(
             )
         except Exception as e:  # noqa: BLE001 - its words may be a provider's
             _log_error("answering", e)
+            if begun:
+                return  # nothing more can be said: the page sees no end to its answer
             refused = FuelRefused("busy")
             body = {"error": refused.sentence, "code": refused.code}
             await _send_json(send, refused.status, body, cors)
@@ -385,7 +441,13 @@ async def _send_json(send, status: int, body: Optional[dict], headers: list) -> 
 
 async def _stream(pieces: AsyncIterator, receive, send, headers: list) -> None:
     """Send *pieces* as the wire's events. The first is awaited before the 200, so a call
-    refused before it answered is a status; closing the request closes *pieces*."""
+    refused before it answered is a status; closing the request closes *pieces*.
+
+    *pieces* run in one task from the first to the last, apart from the sending: a
+    provider's own time limits and task groups hold over the whole answer, and a page that
+    reads slowly, or not at all, keeps no provider waiting.
+    """
+    waiting: asyncio.Queue = asyncio.Queue()
     started = False
 
     async def events(*items) -> None:
@@ -404,58 +466,97 @@ async def _stream(pieces: AsyncIterator, receive, send, headers: list) -> None:
         body = b"".join(map(_event, items))
         await send({"type": "http.response.body", "body": body, "more_body": True})
 
+    async def run() -> None:
+        end: Any = FuelRefused("failed")  # an answer without its end is no answer
+        try:
+            async with _closed_after(pieces):
+                async for piece in pieces:
+                    if isinstance(piece, Finish):
+                        end = piece
+                        break
+                    if not isinstance(piece, str):
+                        raise TypeError("a piece of an answer is a text")
+                    waiting.put_nowait(piece)
+                    if waiting.qsize() > _PIECES_AHEAD:
+                        await asyncio.sleep(0)  # a model that never waits
+        except FuelRefused as e:
+            end = e
+        except Exception as e:  # noqa: BLE001 - its words may be a provider's
+            _log_error("the call", e)
+            end = FuelRefused("failed")
+        finally:
+            waiting.put_nowait(end)
+
     async def until_closed() -> None:
         while (await receive())["type"] != "http.disconnect":
             pass
+        waiting.put_nowait(_Gone())
 
-    closed = asyncio.ensure_future(until_closed())
+    running = asyncio.ensure_future(run())
+    watching = asyncio.ensure_future(until_closed())
     try:
-        async with aclosing(pieces):
-            finish = None
-            while finish is None:
-                try:
-                    piece = await _next_or_closed(pieces, closed)
-                except FuelRefused as e:
-                    if not started:
-                        raise
-                    words = {"errorText": e.sentence, "code": e.code}
-                    await events({"type": "error", **words}, "[DONE]")
-                    break
-                if isinstance(piece, Finish):
-                    finish = piece
-                elif piece:
-                    await events({"type": "text-delta", "id": "t", "delta": piece})
-            if finish is not None:
-                end: dict = {"type": "finish", "finishReason": finish.reason}
-                if finish.metadata:
-                    end["messageMetadata"] = dict(finish.metadata)
+        while True:
+            piece = await waiting.get()
+            if isinstance(piece, _Gone):
+                raise piece
+            if isinstance(piece, FuelRefused):
+                if not started:
+                    raise piece
+                words = {"errorText": piece.sentence, "code": piece.code}
+                await events({"type": "error", **words}, "[DONE]")
+                break
+            if isinstance(piece, Finish):
+                end: dict = {"type": "finish", "finishReason": piece.reason}
+                if piece.metadata:
+                    end["messageMetadata"] = dict(piece.metadata)
                 await events({"type": "text-end", "id": "t"}, end, "[DONE]")
+                break
+            if piece:
+                await events({"type": "text-delta", "id": "t", "delta": piece})
+        await send({"type": "http.response.body", "body": b""})
     finally:
-        closed.cancel()
-    await send({"type": "http.response.body", "body": b""})
+        watching.cancel()
+        running.cancel()  # it is done, but when this request is given up
+        await asyncio.wait({running, watching})
 
 
-async def _next_or_closed(pieces: AsyncIterator, closed: asyncio.Future):
-    """The next of *pieces*, or :class:`_Gone` as soon as the request is closed."""
-    if closed.done():  # a model that never waits is always done as soon
-        raise _Gone
-    coming = asyncio.ensure_future(pieces.__anext__())
+@asynccontextmanager
+async def _closed_after(pieces: AsyncIterator):
+    """*pieces*, closed at the end if they can be: a plain iterator cannot."""
     try:
-        await asyncio.wait({coming, closed}, return_when=asyncio.FIRST_COMPLETED)
-        if not coming.done():
-            raise _Gone
-        return coming.result()
-    except StopAsyncIteration:
-        raise FuelRefused("failed") from None  # an answer without its end is no answer
-    except (FuelRefused, _Gone):
-        raise
-    except Exception as e:  # noqa: BLE001 - its words may be a provider's
-        _log_error("the call", e)
-        raise FuelRefused("failed") from None
+        yield pieces
     finally:
-        if not coming.done():
-            coming.cancel()
-            await asyncio.wait({coming})
+        close = getattr(pieces, "aclose", None)
+        if close is not None:
+            await close()
+
+
+@asynccontextmanager
+async def _no_longer_than(seconds: float):
+    """``asyncio.timeout``, on Python 3.10 too: a limit that starts no other task.
+
+    Not ``wait_for``, which before Python 3.12 can lose a cancel that comes just as what
+    it waits for is done: a server that stops would then wait for the whole call."""
+    if hasattr(asyncio, "timeout"):
+        async with asyncio.timeout(seconds):
+            yield
+        return
+    task, late = asyncio.current_task(), False
+
+    def stop() -> None:
+        nonlocal late
+        late = True
+        task.cancel()
+
+    timer = asyncio.get_running_loop().call_later(seconds, stop)
+    try:
+        yield
+    except asyncio.CancelledError:
+        if late:
+            raise asyncio.TimeoutError from None
+        raise
+    finally:
+        timer.cancel()
 
 
 # --- Metering
@@ -466,7 +567,9 @@ def prepaid_balance(
 ) -> Callable[[str], float]:
     """What is left of the USD *granted* to a principal once the ledger's rows are paid.
 
-    The ledger is the only record of what was spent, calls under way included.
+    The ledger is the only record of what was spent, calls under way included. All of the
+    person's rows are read each time: with thousands of them, keep a total of your own and
+    give that as the balance.
 
     >>> ledger = UsageLedger({})
     >>> row = {"principal": "ann", "month": "2026-01", "id": "1"}
@@ -495,23 +598,90 @@ def _amount(value: Any, *, what: str) -> float:
     return float(value)
 
 
+def settle_abandoned(
+    ledger: UsageLedger,
+    *,
+    older_than: timedelta,
+    now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+) -> int:
+    """Settle at nothing the calls that a process left at their highest price when it was
+    killed, and say how many.
+
+    Nobody knows what they used, and the person did not end them. *older_than*: longer
+    than any call can last, or one that still runs is settled too. Run it when the server
+    starts, or now and then.
+
+    >>> ledger = UsageLedger({})
+    >>> row = {"principal": "ann", "month": "2026-01", "id": "1", "tool": "fuel.complete"}
+    >>> _ = ledger.record({**row, "ts": "2026-01-02T00:00:00+00:00", "cost_usd": 2.0,
+    ...                    "status": "started"})
+    >>> settle_abandoned(ledger, older_than=timedelta(hours=1))
+    1
+    >>> [(row["status"], row["cost_usd"]) for row in ledger.store.values()]
+    [('error', 0.0)]
+    """
+    before, settled = now() - older_than, 0
+    for key in list(ledger.store):
+        try:
+            row = ledger.store[key]
+            began = _entry_ts(row)
+            ours = row.get("tool") == _TOOL and row.get("status") == "started"
+        except Exception as e:  # noqa: BLE001 - one row that cannot be read
+            _log_error("reading a row", e)
+            continue
+        if not ours or began is None or began >= before:
+            continue
+        with _one_at_a_time(ledger, row["principal"]):
+            row = dict(ledger.store[key])
+            if row["status"] == "started":  # it has not ended meanwhile
+                ended = {"status": "error", "error": "abandoned", "cost_usd": 0.0}
+                ledger.record({**row, **ended, "cost_is_lower_bound": True})
+                settled += 1
+    return settled
+
+
+#: What a call is in the ledger.
+_TOOL = "fuel.complete"
+_locks: "weakref.WeakValueDictionary" = weakref.WeakValueDictionary()
+_finding_a_lock = threading.Lock()
+
+
+@contextmanager
+def _one_at_a_time(ledger: UsageLedger, principal: str):
+    """Alone with the rows of *principal*, whichever endpoint on this store asks."""
+    with _finding_a_lock:
+        lock = _locks.setdefault((id(ledger.store), principal), threading.Lock())
+    with lock:
+        yield
+
+
 async def _to_its_end(work: Callable[[], Any]) -> Any:
     """Run *work* in a thread and wait for it, even while being cancelled: a row half
-    written by a call that is given up would be counted for ever."""
-    task = asyncio.ensure_future(asyncio.to_thread(work))
+    written by a call that is given up would be counted for ever. No task stands for it,
+    since a loop that ends cancels every task."""
+    inside = contextvars.copy_context()
+    loop = asyncio.get_running_loop()
+    done = loop.run_in_executor(_THREADS, lambda: inside.run(work))
     cancelled = None
-    while not task.done():
+    while not done.done():
         try:
-            await asyncio.shield(task)
+            await asyncio.shield(done)
         except asyncio.CancelledError as e:
             cancelled = e
         except Exception:  # noqa: BLE001 - told by result(), below
             break
     if cancelled is not None:
-        if not task.cancelled():
-            task.exception()  # seen
+        done.exception()  # seen
         raise cancelled
-    return task.result()
+    return done.result()
+
+
+def _checked_usage(used: Usage) -> Usage:
+    """*used*, if its counts can be priced."""
+    for count in (used.input_tokens, used.output_tokens):
+        if type(count) is not int or count < 0:
+            raise ValueError("a usage counts tokens in whole numbers")
+    return used
 
 
 class MeteredModel:
@@ -521,7 +691,8 @@ class MeteredModel:
         ledger: where every call is written, before it runs and once it ended.
         call_model: runs a model on an :class:`Ask` whose ``model`` and
             ``max_output_tokens`` are set by this class: an async generator of text, and
-            of :class:`Usage` whenever the provider tells it. It refuses with
+            of :class:`Usage` whenever the provider tells it. It must keep to that
+            ``max_output_tokens``, which the credit was checked for. It refuses with
             :class:`FuelRefused`; any other error is ``failed``, its words kept here.
         price: ``(model, Usage) -> USD``. It must not fall when either count grows.
         models: the models a page may name; the first is used for any other name.
@@ -533,6 +704,10 @@ class MeteredModel:
         label: how a page names this fuel.
         max_output_tokens: the longest answer; a page may ask for less.
         silence_s: how long the model may say nothing before the call is given up.
+        at_once: how many requests of one person run side by side; more are refused.
+        count_tokens: the tokens of a text, for the most a call can cost and for what it
+            used when nobody tells. The default never counts too few, and up to four
+            times too many for English; your model's own tokenizer is closer.
         now: the clock.
     """
 
@@ -549,12 +724,16 @@ class MeteredModel:
         label: str = "Credits",
         max_output_tokens: int = DFLT_MAX_OUTPUT_TOKENS,
         silence_s: float = DFLT_SILENCE_S,
+        at_once: int = DFLT_AT_ONCE,
+        count_tokens: Callable[[str], int] = most_tokens,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     ):
         if isinstance(models, str) or not models:
             raise ValueError("models must list at least one model")
         if credits_per_usd is not None and not credits_per_usd > 0:
             raise ValueError("credits_per_usd must be above 0")
+        if at_once < 1:
+            raise ValueError("at_once must be 1 or more")
         if policy is None and balance is None:
             raise ValueError(
                 "nothing limits what is spent: give a balance or a policy "
@@ -575,14 +754,31 @@ class MeteredModel:
             self.balance = lambda who: _amount(balance(who), what="balance")
             gates.insert(0, balance_gate(self.balance))
         self.policy = require_all(*gates)
-        self._one_at_a_time = threading.Lock()
-        self._seq = itertools.count()
+        self.at_once, self.count_tokens = at_once, count_tokens
+        self._running: Counter = Counter()
+        self._counting = threading.Lock()
+
+    @contextmanager
+    def _turn(self, principal: str):
+        """One of the few requests that *principal* may have under way."""
+        with self._counting:
+            if self._running[principal] >= self.at_once:
+                raise FuelRefused("rate_limit")
+            self._running[principal] += 1
+        try:
+            yield
+        finally:
+            with self._counting:
+                self._running[principal] -= 1
+                if not self._running[principal]:
+                    del self._running[principal]
 
     async def hello(self, caller: Caller) -> Mapping[str, Any]:
         fuel = {"label": self.label, "unit": self.unit}
         if self.balance is None:
             return fuel
-        left = await asyncio.to_thread(self.balance, caller.principal)
+        with self._turn(caller.principal):
+            left = await _to_its_end(lambda: self.balance(caller.principal))
         if left <= 0:
             raise FuelRefused("no_credit")
         return {**fuel, "balance": self._sold(left)}
@@ -597,40 +793,51 @@ class MeteredModel:
         )
         row: dict = {}
         used: Optional[Usage] = None
-        said, ran, ended = 0, False, False
-        try:
-            await _to_its_end(lambda: self._admit(row, caller, ask))
-            ran = True
-            async with aclosing(self.call_model(ask)) as pieces:
-                while True:
-                    try:
-                        piece = await asyncio.wait_for(
-                            pieces.__anext__(), self.silence_s
-                        )
-                    except StopAsyncIteration:
-                        break
-                    if isinstance(piece, Usage):
-                        used = piece
-                    else:
-                        said += len(piece)
-                        yield piece
-            ended = True
-        except asyncio.TimeoutError:
-            row["error"] = "TimeoutError"
-            raise FuelRefused("busy") from None
-        except Exception as e:
-            row["error"] = e.code if isinstance(e, FuelRefused) else type(e).__name__
-            raise
-        finally:
-            if "id" in row:  # it was written: say what became of it
-                cost = self._settled(ask, row, used, said, ran=ran, ended=ended)
-                await _to_its_end(lambda: self._settle(row, cost))
+        untold: list[str] = []  # said since the usage was last told
+        room = ask.max_output_tokens * MOST_CHARS_PER_TOKEN
+        ran, ended = False, False
+        with self._turn(caller.principal):
+            try:
+                await _to_its_end(lambda: self._admit(row, caller, ask))
+                ran = True
+                async with _closed_after(self.call_model(ask)) as pieces:
+                    while room >= 0:
+                        try:
+                            async with _no_longer_than(self.silence_s):
+                                piece = await pieces.__anext__()
+                        except StopAsyncIteration:
+                            break
+                        if isinstance(piece, Usage):
+                            used, untold = _checked_usage(piece), []
+                        elif isinstance(piece, str):
+                            untold.append(piece)
+                            room -= len(piece)
+                            yield piece
+                        else:
+                            raise TypeError("a model yields texts and Usage")
+                ended = True
+            except asyncio.TimeoutError:
+                row["error"] = "TimeoutError"
+                raise FuelRefused("busy") from None
+            except Exception as e:
+                known = isinstance(e, FuelRefused)
+                row["error"] = e.code if known else type(e).__name__
+                raise
+            finally:
+                if "id" in row:  # it was written: say what became of it
+                    cost = self._settled(ask, row, used, untold, ran=ran, ended=ended)
+                    await _to_its_end(lambda: self._settle(row, cost))
         metadata: dict = {"model": ask.model, "cost": self._sold(row["cost_usd"])}
         reason = "stop"
         if used is not None:
             reason = used.finish_reason
             tokens = {"inputTokens": used.input_tokens}
             metadata["usage"] = {**tokens, "outputTokens": used.output_tokens}
+        if room < 0:
+            _logger.warning(
+                "enlace_metering.fuel: call_model does not keep to max_output_tokens"
+            )
+            reason = "length"
         yield Finish(reason if reason in _FINISH_REASONS else "error", metadata)
 
     def _sold(self, usd: float) -> float:
@@ -640,20 +847,22 @@ class MeteredModel:
     def _row(self, caller: Caller, ask: Ask) -> dict:
         """The call's row in the ledger, at the most it can cost."""
         now = self.now()
-        most = Usage(
-            most_tokens(ask.prompt) + most_tokens(ask.system or "") + 64,  # its framing
-            ask.max_output_tokens,
-        )
+        most = Usage(self._read_by(ask), ask.max_output_tokens)
         return {
-            "id": f"{time.time_ns()}-{next(self._seq)}-fuel",
+            "id": f"{time.time_ns()}-{uuid.uuid4().hex}-fuel",
             "principal": caller.principal,
             "month": now.astimezone(timezone.utc).strftime("%Y-%m"),
             "ts": now.isoformat(),
-            "tool": "fuel.complete",
+            "tool": _TOOL,
             "model": ask.model,
             "origin": caller.origin,
             "proposed_cost_usd": self._priced(ask.model, most),
         }
+
+    def _read_by(self, ask: Ask) -> int:
+        """The most tokens that the model reads."""
+        read = self.count_tokens(ask.prompt) + self.count_tokens(ask.system or "")
+        return read + FRAMING_TOKENS
 
     def _priced(self, model: str, usage: Usage) -> float:
         cost = _amount(self.price(model, usage), what="price")
@@ -675,13 +884,17 @@ class MeteredModel:
                 proposed_cost_usd=most,
                 tool=new["tool"],
             )
-            with self._one_at_a_time:
+            with _one_at_a_time(self.ledger, caller.principal):
                 decision = self.policy(request)
                 if not decision.allow:
-                    money = decision.remaining_usd is not None
-                    raise FuelRefused("no_credit" if money else "rate_limit")
+                    raise _refusal(decision)
                 new.update(status="started", cost_usd=most)
-                self.ledger.record(new)
+                try:
+                    self.ledger.record(new)
+                except Exception:  # it may be there all the same: no call will run
+                    never = {"status": "error", "error": "unwritten", "cost_usd": 0.0}
+                    self.ledger.record({**new, **never})
+                    raise
         except FuelRefused:
             raise
         except Exception as e:  # noqa: BLE001 - nothing runs that is not written down
@@ -689,9 +902,9 @@ class MeteredModel:
             raise FuelRefused("busy") from None
         row.update(new)
 
-    def _settled(self, ask, row, used, said, *, ran, ended) -> dict:
+    def _settled(self, ask, row, used, untold: list, *, ran, ended) -> dict:
         """What the row says at the end. A call that ended without its usage being told
-        counts what is known of it, and says that it may be more."""
+        counts the most it can have used, and says that this is no exact figure."""
         if not ran:
             return {"status": "error", "error": "cancelled", "cost_usd": 0.0}
         fields: dict = {"status": "done" if ended else "error"}
@@ -699,29 +912,41 @@ class MeteredModel:
             fields["error"] = "cancelled"
         if used is None or not ended:
             fields["cost_is_lower_bound"] = True
-            asked = len(ask.prompt) + len(ask.system or "")
-            guess = Usage(asked // CHARS_PER_TOKEN + 1, said // CHARS_PER_TOKEN + 1)
-            if used is not None:
-                most_out = max(used.output_tokens, guess.output_tokens)
-                used = replace(used, output_tokens=most_out)
-            elif said or ended:
-                used = guess
+            refused = row.get("error") not in (None, "TimeoutError")
+            if refused and used is None and not untold:
+                return {**fields, "cost_usd": 0.0}  # by the provider, before any work
         try:
-            cost = 0.0 if used is None else self._priced(ask.model, used)
+            if used is None or not ended:
+                told = used or Usage()
+                wrote = told.output_tokens + self.count_tokens("".join(untold))
+                most = max(ask.max_output_tokens, told.output_tokens)
+                read = told.input_tokens or self._read_by(ask)
+                used = Usage(read, min(wrote, most))
+            cost = self._priced(ask.model, used)
         except Exception as e:  # noqa: BLE001 - keep the most it can cost
             _log_error("pricing", e)
             return {**fields, "cost_is_lower_bound": True}
-        if used is not None:
-            fields["input_tokens"] = used.input_tokens
-            fields["output_tokens"] = used.output_tokens
-        return {**fields, "cost_usd": cost}
+        tokens = {
+            "input_tokens": used.input_tokens,
+            "output_tokens": used.output_tokens,
+        }
+        return {**fields, **tokens, "cost_usd": cost}
 
     def _settle(self, row: dict, fields: dict) -> None:
         row.update(fields)
         try:
-            self.ledger.record(row)
+            with _one_at_a_time(self.ledger, row["principal"]):
+                self.ledger.record(row)
         except Exception as e:  # noqa: BLE001 - the first row stands, at the most
             _log_error(f"settling {row['id']}", e)
+
+
+def _refusal(decision: Decision) -> FuelRefused:
+    """What the page is told of a policy's no."""
+    if decision.call_too_large:  # trying again later would not help
+        sentence = "This call is larger than one call may be."
+        return FuelRefused("failed", status=413, sentence=sentence)
+    return FuelRefused("rate_limit" if decision.remaining_usd is None else "no_credit")
 
 
 def mk_fuel_proxy(
@@ -729,13 +954,18 @@ def mk_fuel_proxy(
     origins: Iterable[str],
     principal_of: PrincipalOf = signed_in_user,
     max_body: int = MAX_BODY,
+    body_s: float = DFLT_BODY_S,
     **metered,
 ):
     """The ``fuel/1`` endpoint that sells a model's answers: :func:`fuel_app` over a
     :class:`MeteredModel` (*metered*: its arguments)."""
     handler = MeteredModel(**metered)
     return fuel_app(
-        handler, origins=origins, principal_of=principal_of, max_body=max_body
+        handler,
+        origins=origins,
+        principal_of=principal_of,
+        max_body=max_body,
+        body_s=body_s,
     )
 
 
@@ -757,5 +987,6 @@ __all__ = [
     "most_tokens",
     "parse_ask",
     "prepaid_balance",
+    "settle_abandoned",
     "signed_in_user",
 ]

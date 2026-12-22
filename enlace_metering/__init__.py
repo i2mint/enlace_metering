@@ -68,6 +68,7 @@ _LAZY = {
     "fuel_app": "enlace_metering.fuel",
     "MeteredModel": "enlace_metering.fuel",
     "prepaid_balance": "enlace_metering.fuel",
+    "settle_abandoned": "enlace_metering.fuel",
 }
 
 

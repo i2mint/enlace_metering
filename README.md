@@ -61,8 +61,8 @@ A page that uses [byok](https://github.com/addaix/byok) can take its AI from an 
 from enlace_metering import UsageLedger, mk_fuel_proxy, prepaid_balance
 from enlace_metering.fuel import Usage
 
-async def call_model(ask):            # your provider, with your key
-    yield "Hello "
+async def call_model(ask):            # your provider, with your key: ask.model, ask.prompt,
+    yield "Hello "                    # ask.system, and ask.max_output_tokens to keep to
     yield "there"
     yield Usage(input_tokens=12, output_tokens=2)
 
@@ -82,15 +82,17 @@ app.mount("/api/fuel", fuel)                     # any ASGI host
 | Question | Answer |
 |---|---|
 | Who pays? | the account that `principal_of(scope)` names; by default the one enlace_auth signed in. Nobody signed in, or a shared password: 401 |
-| Which pages? | those in `origins` only, checked on every call; there is no "any" |
+| Which pages? | those in `origins` only, checked on every call; there is no "any". With an account from a cookie, pages of the endpoint's own site: byok sends no cookie to another one |
 | What if calls run side by side? | each is recorded at the most it can cost before it runs, so together they cannot pass the balance; the real cost replaces it at the end |
-| What if a page closes, or the provider fails half-way? | the model is stopped, and what was used so far is counted (`cost_is_lower_bound`) |
+| What if a page closes, or the provider fails half-way? | the model is stopped. What it told of its usage is counted, and for the rest the most it can have been (`cost_is_lower_bound`), so closing early is no way to pay less. That is too much for English: yield a `Usage` early (many providers tell what they read first), or give your tokenizer as `count_tokens` |
+| How many at once? | four requests of one person (`at_once`); one more is told `rate_limit` |
+| What if the server is killed, or stopped with calls under way? | they may stay at the most they can cost, until `settle_abandoned(ledger, older_than=timedelta(hours=1))` settles them at nothing: run it at start |
 | What if the ledger, the price or the balance cannot be told? | no call runs |
 | What does an error say? | one of the wire's codes. A provider's own words are neither sent, nor logged, nor recorded |
 
 Any [policy](#policies-the-strategy-library) can stand beside the balance or in its place (`policy=rolling_window_calls(20)`). A handler of your own can stand behind the wire (`fuel_app(handler, origins=…)`), and the metering can be used without it (`MeteredModel`).
 
-Behind [enlace_auth](https://github.com/i2mint/enlace_auth), a `POST` needs its `X-CSRF-Token` header: give byok's `endpointSource` a `fetch` that adds it. The check and the first record are one step within a process; with several worker processes on one ledger, calls in different ones can pass a balance together, by at most what they cost.
+Behind [enlace_auth](https://github.com/i2mint/enlace_auth), a `POST` outside `/api/` needs its `X-CSRF-Token` header (and one under `/api/` too, for an app that says `csrf = true`): give byok's `endpointSource` a `fetch` that adds it. The check and the first record are one step for each person within a process; with several worker processes on one ledger, calls in different ones can pass a balance together, by at most what they cost. The store must replace a file in one step (write another, then rename it): a row left half written refuses that person's later calls. `prepaid_balance` reads all of a person's rows for each call: past some thousands, keep a total of your own.
 
 No provider and no price list ship here: `call_model` and `price` are yours.
 
