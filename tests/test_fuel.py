@@ -270,7 +270,11 @@ def test_a_policy_is_asked_too_and_a_count_is_no_matter_of_credit():
     r = shop.complete()
     assert (r.status, r.json["code"]) == (429, "rate_limit")
     capped = Shop(balance=None, policy=credit_cap(0.28))
-    assert [capped.complete().status, capped.complete().status] == [200, 402]
+    assert capped.complete().status == 200
+    r = (
+        capped.complete()
+    )  # a period that is used up comes back: nothing is to be bought
+    assert (r.status, r.json["code"]) == (429, "rate_limit")
     assert "balance" not in hello(capped.app).json["fuel"]
     listed = Shop(balance=None, policy=per_principal({BOB: credit_cap(1)}))
     assert listed.complete().status == 429 and listed.rows == []
@@ -581,6 +585,110 @@ def test_what_the_model_told_before_the_page_closed_is_what_counts():
     assert (row["input_tokens"], row["output_tokens"]) == (10, 1 + 1)
 
 
+started: asyncio.Event  # made by the test, in its own loop
+
+
+async def _cancel_becomes_an_error(ask):
+    started.set()
+    try:
+        await asyncio.sleep(60)
+    except asyncio.CancelledError:
+        raise ConnectionError(SECRET) from None
+    yield "never"
+
+
+async def _closing_fails(ask):
+    started.set()
+    try:
+        await asyncio.sleep(60)
+    finally:
+        raise RuntimeError(SECRET)
+    yield "never"
+
+
+async def _a_group_fails(ask):
+    started.set()
+    try:
+        await asyncio.sleep(60)
+    except asyncio.CancelledError:
+        raise BaseExceptionLike([GeneratorExit(), RuntimeError(SECRET)]) from None
+    yield "never"
+
+
+class BaseExceptionLike(BaseException):
+    """As a task group raises on every Python: no ``Exception``."""
+
+
+@pytest.mark.parametrize(
+    "model", [_cancel_becomes_an_error, _closing_fails, _a_group_fails]
+)
+@pytest.mark.parametrize("ends", ["page", "silence"])
+def test_an_error_that_the_stop_itself_caused_is_no_free_call(caplog, model, ends):
+    shop = Shop(call_model=model, **({"silence_s": 0.05} if ends == "silence" else {}))
+
+    async def closing():
+        global started
+        started = asyncio.Event()
+        return await complete(shop.app, close=started if ends == "page" else None)
+
+    r = asyncio.run(asyncio.wait_for(closing(), 5))
+    [row] = shop.rows
+    assert row["cost_usd"] == pytest.approx(price("small", Usage(66, 0)))
+    assert row["cost_is_lower_bound"]
+    if ends == "page":
+        assert r is None and row["error"] == "cancelled"
+    else:
+        assert (r.status, r.json["code"]) == (503, "busy")
+        assert row["error"] == "TimeoutError"
+    assert "sk-live" not in caplog.text and "never retrieved" not in caplog.text
+
+
+@pytest.mark.parametrize("ends", ["cut", "stops"])
+def test_a_usage_told_early_does_not_pay_for_what_comes_after(ends):
+    async def early(ask):
+        yield Usage(10, 0)
+        for _ in range(100 if ends == "cut" else 3):
+            yield "x" * 100
+
+    shop = Shop(call_model=early)
+    r = shop.complete(maxOutputTokens=5)
+    [row] = shop.rows
+    assert row["status"] == "done" and row["cost_is_lower_bound"]
+    assert (row["input_tokens"], row["output_tokens"]) == (10, 5)  # the most allowed
+    said = r.events[-2]
+    assert said["finishReason"] == ("length" if ends == "cut" else "stop")
+    assert "usage" not in said["messageMetadata"]
+
+
+@pytest.mark.parametrize("wrong", [RuntimeError(SECRET), BaseExceptionLike(SECRET)])
+def test_a_failure_to_close_does_not_change_how_the_answer_ended(caplog, wrong):
+    async def cut(ask):
+        try:
+            for _ in range(100):
+                yield "x" * 100
+        finally:
+            raise wrong
+
+    shop = Shop(call_model=cut)
+    r = shop.complete(maxOutputTokens=5)
+    assert r.events[-2]["finishReason"] == "length" and r.events[-1] == "[DONE]"
+    [row] = shop.rows
+    assert row["status"] == "done" and "error" not in row
+    assert "closing the call failed" in caplog.text and "sk-live" not in caplog.text
+
+
+def test_an_error_that_is_no_exception_is_not_quoted(caplog):
+    async def group(ask):
+        raise BaseExceptionLike(SECRET)
+        yield "never"
+
+    shop = Shop(call_model=group)
+    r = shop.complete()
+    assert (r.status, r.json["code"]) == (502, "failed")
+    assert shop.rows[0]["cost_usd"] == 0  # refused by the provider, unprompted
+    assert "sk-live" not in caplog.text and "never retrieved" not in caplog.text
+
+
 def test_a_tokenizer_of_the_host_s_own_makes_calls_reach_further():
     words = Shop(count_tokens=lambda text: len(text.split()))
     words.complete("one two three", system="be brief")
@@ -887,10 +995,7 @@ def test_one_person_has_a_few_requests_at_once_and_holds_up_nobody():
 
     async def crowd():
         anns = [asyncio.ensure_future(complete(shop.app)) for _ in range(20)]
-        greeting = [("origin", PAGE)]
         await asyncio.sleep(0.05)
-        r = await ask_app(shop.app, "GET", "/hello", headers=greeting)
-        assert (r.status, r.json["code"]) == (429, "rate_limit")
         bob = await asyncio.wait_for(complete(shop.app, user=BOB), 2)
         held.set()
         return bob, await asyncio.gather(*anns)
@@ -900,6 +1005,65 @@ def test_one_person_has_a_few_requests_at_once_and_holds_up_nobody():
     assert sorted(r.status for r in anns) == [200] * 4 + [429] * 16
     assert asked.count(ANN) == 4
     assert shop.complete().status == 200  # their turns are given back
+
+
+def test_the_calls_under_way_do_not_hide_the_fuel_from_a_page():
+    """byok takes a hello that is refused for an endpoint that has nothing to sell."""
+    held, asked = threading.Event(), []
+
+    def balance(who):
+        asked.append(who)
+        if len(asked) > 4:
+            held.wait(5)
+        return 100.0
+
+    async def slow(ask):
+        await go.wait()
+        yield "Hello"
+
+    shop = Shop(balance=balance, call_model=slow)
+
+    async def crowd():
+        global go
+        go = asyncio.Event()
+        calls = [asyncio.ensure_future(complete(shop.app)) for _ in range(4)]
+        while len(asked) < 4:
+            await asyncio.sleep(0.01)
+        ask = [ask_app(shop.app, "GET", "/hello") for _ in range(20)]
+        hellos = [asyncio.ensure_future(one) for one in ask]
+        await asyncio.sleep(0.05)
+        held.set()
+        go.set()
+        return await asyncio.gather(*hellos), await asyncio.gather(*calls)
+
+    hellos, calls = asyncio.run(crowd())
+    assert [r.status for r in calls] == [200] * 4
+    assert sorted(r.status for r in hellos) == [200] * 16 + [429] * 4
+
+
+def test_a_name_in_capitals_is_the_same_person_without_the_wire_too():
+    shop = Shop(granted=0.31)  # enough for one call
+    model = MeteredModel(
+        ledger=shop.ledger,
+        call_model=answer,
+        price=price,
+        models=["small"],
+        balance=shop.left,
+        max_output_tokens=20,
+        at_once=1,
+    )
+
+    async def one(who):
+        try:
+            return [p async for p in model.complete(Caller(who), Ask("Hi"))][:1]
+        except FuelRefused as e:
+            return e.code
+
+    async def both():
+        return await asyncio.gather(one(ANN.upper()), one(ANN))
+
+    assert sorted(map(str, asyncio.run(both()))) == ["['Hello ']", "rate_limit"]
+    assert {row["principal"] for row in shop.rows} == {ANN}
 
 
 def test_a_row_is_settled_while_nobody_reads_it():
