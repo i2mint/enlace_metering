@@ -40,18 +40,20 @@ tiered plans (e.g. the owner unlimited, everyone else a monthly cap).
 
 ### Classes
 
-| [`UsageQuery`](#enlace_metering.policy.UsageQuery)(\*args, \*\*kwargs)             | The read side a policy needs: a principal's spend / call-count since a time.   |
-|---------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
-| [`Decision`](#enlace_metering.policy.Decision)(allow[, reason, remaining_usd])   | A gate outcome.                                                                |
-| [`GateRequest`](#enlace_metering.policy.GateRequest)(principal, ledger, now[, ...]) | Everything a policy needs to decide one call.                                  |
+| [`UsageQuery`](#enlace_metering.policy.UsageQuery)(\*args, \*\*kwargs)                | The read side a policy needs: a principal's spend / call-count since a time.   |
+|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
+| [`Decision`](#enlace_metering.policy.Decision)(allow[, reason, remaining_usd, ...]) | A gate outcome.                                                                |
+| [`GateRequest`](#enlace_metering.policy.GateRequest)(principal, ledger, now[, ...])    | Everything a policy needs to decide one call.                                  |
 
-### *class* enlace_metering.policy.Decision(allow, reason='', remaining_usd=None)
+### *class* enlace_metering.policy.Decision(allow, reason='', remaining_usd=None, call_too_large=False, no_credit=False)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 A gate outcome. `allow` is the verdict; `reason` is a human-facing
 explanation (surfaced to the caller on denial, and useful as a remaining-budget
-note on approval). `remaining_usd` is set by cap policies when meaningful.
+note on approval). `remaining_usd` is set by cap policies when meaningful,
+`call_too_large` by one that will refuse this call whenever it is made, and
+`no_credit` by one that will refuse it until credit is bought.
 
 ### enlace_metering.policy.GatePolicy
 
@@ -102,7 +104,7 @@ the host’s balance store; this only gates.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
 
-### enlace_metering.policy.call_count_cap(max_calls, , period='day')
+### enlace_metering.policy.call_count_cap(max_calls, `*`, period='day')
 
 Deny once the principal has made `max_calls` in the current calendar `period`.
 
@@ -111,7 +113,7 @@ A count-based quota (no cost model needed) — useful for free/rate-limited tool
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
 
-### enlace_metering.policy.credit_cap(usd_per_period, , period='month', lower_bound_at_proposed=False)
+### enlace_metering.policy.credit_cap(usd_per_period, `*`, period='month', lower_bound_at_proposed=False)
 
 Deny once spend in the current calendar `period` reaches `usd_per_period`.
 
@@ -140,7 +142,7 @@ bound both the per-call blast radius and the cumulative spend.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
 
-### enlace_metering.policy.per_principal(policies, , default=None)
+### enlace_metering.policy.per_principal(policies, `*`, default=None)
 
 Route to a per-principal policy (tiered plans): `{email: policy, ...}`.
 
@@ -161,7 +163,7 @@ and the monthly total. With no policies, allows (vacuous truth).
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
 
-### enlace_metering.policy.rolling_window_calls(max_calls, , window)
+### enlace_metering.policy.rolling_window_calls(max_calls, `*`, window)
 
 Deny once the principal has made `max_calls` calls in the trailing `window`.
 
@@ -176,7 +178,7 @@ the next is refused until the oldest leaves the window.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
 
-### enlace_metering.policy.rolling_window_cap(usd, , window, lower_bound_at_proposed=False)
+### enlace_metering.policy.rolling_window_cap(usd, `*`, window, lower_bound_at_proposed=False)
 
 Deny once spend in the trailing `window` reaches `usd`.
 

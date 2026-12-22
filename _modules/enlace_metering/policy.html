@@ -27,8 +27,8 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="../../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="../../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d75fae25" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -36,10 +36,10 @@
     <link rel="stylesheet" type="text/css" href="../../_static/epythet.css?v=3783b418" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="../../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
     <script src="../../_static/documentation_options.js?v=d45e8c67"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
@@ -758,12 +758,16 @@ window.runMermaid = runMermaid;</script>
 <span class="k">class</span><span class="w"> </span><span class="nc">Decision</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A gate outcome. ``allow`` is the verdict; ``reason`` is a human-facing</span>
 <span class="sd">    explanation (surfaced to the caller on denial, and useful as a remaining-budget</span>
-<span class="sd">    note on approval). ``remaining_usd`` is set by cap policies when meaningful.</span>
+<span class="sd">    note on approval). ``remaining_usd`` is set by cap policies when meaningful,</span>
+<span class="sd">    ``call_too_large`` by one that will refuse this call whenever it is made, and</span>
+<span class="sd">    ``no_credit`` by one that will refuse it until credit is bought.</span>
 <span class="sd">    """</span>
 
     <span class="n">allow</span><span class="p">:</span> <span class="nb">bool</span>
     <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">remaining_usd</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">call_too_large</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">no_credit</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__bool__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>  <span class="c1"># so `if policy(req): ...` reads naturally</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">allow</span></div>
@@ -797,7 +801,9 @@ window.runMermaid = runMermaid;</script>
 <span class="n">GatePolicy</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">GateRequest</span><span class="p">],</span> <span class="n">Decision</span><span class="p">]</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_spent</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="s2">"GateRequest"</span><span class="p">,</span> <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">lower_bound_at_proposed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_spent</span><span class="p">(</span>
+    <span class="n">request</span><span class="p">:</span> <span class="s2">"GateRequest"</span><span class="p">,</span> <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">lower_bound_at_proposed</span><span class="p">:</span> <span class="nb">bool</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The principal's spend since ``since``; the extra keyword goes to the ledger only</span>
 <span class="sd">    when the policy opted in (so a plain two-argument ``UsageQuery`` still works)."""</span>
     <span class="k">if</span> <span class="n">lower_bound_at_proposed</span><span class="p">:</span>
@@ -879,6 +885,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">period</span><span class="si">}</span><span class="s2">ly credit cap of $</span><span class="si">{</span><span class="n">usd_per_period</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> reached "</span>
                 <span class="sa">f</span><span class="s2">"(spent $</span><span class="si">{</span><span class="n">spent</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> this </span><span class="si">{</span><span class="n">period</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
                 <span class="n">remaining_usd</span><span class="o">=</span><span class="n">remaining</span><span class="p">,</span>
+                <span class="n">call_too_large</span><span class="o">=</span><span class="n">proposed</span> <span class="o">&gt;</span> <span class="n">usd_per_period</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span>
             <span class="kc">True</span><span class="p">,</span>
@@ -923,6 +930,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="sa">f</span><span class="s2">"rolling-window cap of $</span><span class="si">{</span><span class="n">usd</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> / </span><span class="si">{</span><span class="n">window</span><span class="si">}</span><span class="s2"> reached "</span>
                 <span class="sa">f</span><span class="s2">"(spent $</span><span class="si">{</span><span class="n">spent</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> in the last </span><span class="si">{</span><span class="n">window</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
                 <span class="n">remaining_usd</span><span class="o">=</span><span class="n">remaining</span><span class="p">,</span>
+                <span class="n">call_too_large</span><span class="o">=</span><span class="n">proposed</span> <span class="o">&gt;</span> <span class="n">usd</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span>
             <span class="kc">True</span><span class="p">,</span>
@@ -953,6 +961,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="kc">False</span><span class="p">,</span>
                 <span class="sa">f</span><span class="s2">"this call's estimated $</span><span class="si">{</span><span class="n">proposed</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> exceeds the "</span>
                 <span class="sa">f</span><span class="s2">"per-call cap of $</span><span class="si">{</span><span class="n">usd</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                <span class="n">call_too_large</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"within the $</span><span class="si">{</span><span class="n">usd</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> per-call cap"</span><span class="p">)</span>
 
@@ -1013,7 +1022,8 @@ window.runMermaid = runMermaid;</script>
                 <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">count</span><span class="si">}</span><span class="s2"> in the last </span><span class="si">{</span><span class="n">window</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span>
-            <span class="kc">True</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">max_calls</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">count</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">max_calls</span><span class="si">}</span><span class="s2"> calls left in this </span><span class="si">{</span><span class="n">window</span><span class="si">}</span><span class="s2"> window"</span>
+            <span class="kc">True</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">max_calls</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">count</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">max_calls</span><span class="si">}</span><span class="s2"> calls left in this </span><span class="si">{</span><span class="n">window</span><span class="si">}</span><span class="s2"> window"</span><span class="p">,</span>
         <span class="p">)</span>
 
     <span class="k">return</span> <span class="n">policy</span></div>
@@ -1040,6 +1050,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="sa">f</span><span class="s2">"insufficient credit: balance $</span><span class="si">{</span><span class="n">balance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span>
                 <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">", need $</span><span class="si">{</span><span class="n">need</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">need</span> <span class="k">else</span> <span class="s2">""</span><span class="p">),</span>
                 <span class="n">remaining_usd</span><span class="o">=</span><span class="nb">max</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">balance</span><span class="p">),</span>
+                <span class="n">no_credit</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"$</span><span class="si">{</span><span class="n">balance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> credit remaining"</span><span class="p">,</span> <span class="n">remaining_usd</span><span class="o">=</span><span class="n">balance</span><span class="p">)</span>
 
@@ -1136,8 +1147,8 @@ window.runMermaid = runMermaid;</script>
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -1149,7 +1160,7 @@ window.runMermaid = runMermaid;</script>
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.24.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
 </p></div>
       
     </div>

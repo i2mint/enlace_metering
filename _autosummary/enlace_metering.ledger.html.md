@@ -44,7 +44,7 @@ Number of the principal’s entries at/after `since`.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### spend_since(principal, since, , lower_bound_at_proposed=False)
+#### spend_since(principal, since, `*`, lower_bound_at_proposed=False)
 
 Total `cost_usd` across the principal’s entries at/after `since`.
 
@@ -57,7 +57,7 @@ finite `proposed_cost_usd` estimate. The default leaves the sum unchanged.
 * **Return type:**
   [`float`](https://docs.python.org/3/builtins/functions.html#float)
 
-### enlace_metering.ledger.safe_key_component(value, , what='key')
+### enlace_metering.ledger.safe_key_component(value, `*`, what='key')
 
 A traversal-safe key component: reject empty, separators, `.`/`..`, NUL.
 

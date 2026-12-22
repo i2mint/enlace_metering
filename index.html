@@ -30,8 +30,8 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d75fae25" />
     <link rel="stylesheet" type="text/css" href="_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -39,10 +39,10 @@
     <link rel="stylesheet" type="text/css" href="_static/epythet.css?v=3783b418" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
     <script src="_static/documentation_options.js?v=d45e8c67"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
@@ -390,6 +390,71 @@
 </ul>
 <p>Forward-looking gating (deny a call that <em>would</em> cross a cap) needs a proposed-cost estimate — pass <code class="docutils literal notranslate"><span class="pre">estimate_cost=(tool,</span> <span class="pre">args)</span> <span class="pre">-&gt;</span> <span class="pre">usd|None</span></code> to the middleware. Without one, caps block on already-accumulated usage (“you’ve hit your limit”). Pass <code class="docutils literal notranslate"><span class="pre">is_free_call=(tool,</span> <span class="pre">args)</span> <span class="pre">-&gt;</span> <span class="pre">bool</span></code> to keep a capped caller’s free forms (dry-run previews, zero-cost paths): a call it marks free is recorded (<code class="docutils literal notranslate"><span class="pre">free_call:</span> <span class="pre">true</span></code>) but skips every policy (cap, call count, tiers). The predicate sees the raw client arguments before the tool’s own coercion, so accept only strict values (<code class="docutils literal notranslate"><span class="pre">args.get(&quot;dry_run&quot;)</span> <span class="pre">is</span> <span class="pre">True</span></code>, never truthiness: <code class="docutils literal notranslate"><span class="pre">&quot;false&quot;</span></code> is truthy until the tool coerces it); a free call that then reports a cost is flagged <code class="docutils literal notranslate"><span class="pre">free_call_spent</span></code> and logged. It fails closed (an exception or any non-<code class="docutils literal notranslate"><span class="pre">True</span></code> answer gates the call), and any schema it needs must be looked up server-side, never taken from the client.</p>
 </section>
+<section id="sell-model-calls-to-a-web-page-a-fuel-1-endpoint">
+<span id="sell-model-calls-to-a-web-page-a-fuel1-endpoint"></span><h2>Sell model calls to a web page: a <code class="docutils literal notranslate"><span class="pre">fuel/1</span></code> endpoint<a class="headerlink" href="#sell-model-calls-to-a-web-page-a-fuel-1-endpoint" title="Link to this heading">#</a></h2>
+<p>A page that uses <a class="reference external" href="https://github.com/addaix/byok">byok</a> can take its AI from an endpoint that holds the provider’s key, so the page has none. <code class="docutils literal notranslate"><span class="pre">mk_fuel_proxy</span></code> is that endpoint: an ASGI app that speaks byok’s <a class="reference external" href="https://github.com/addaix/byok/blob/main/docs/endpoint.md"><code class="docutils literal notranslate"><span class="pre">fuel/1</span></code></a>, asks who is signed in, checks what they have left, streams the model’s answer and records what it cost.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">enlace_metering</span><span class="w"> </span><span class="kn">import</span> <span class="n">UsageLedger</span><span class="p">,</span> <span class="n">mk_fuel_proxy</span><span class="p">,</span> <span class="n">prepaid_balance</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_metering.fuel</span><span class="w"> </span><span class="kn">import</span> <span class="n">Usage</span>
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">call_model</span><span class="p">(</span><span class="n">ask</span><span class="p">):</span>            <span class="c1"># your provider, with your key: ask.model, ask.prompt,</span>
+    <span class="k">yield</span> <span class="s2">"Hello "</span>                    <span class="c1"># ask.system, and ask.max_output_tokens to keep to</span>
+    <span class="k">yield</span> <span class="s2">"there"</span>
+    <span class="k">yield</span> <span class="n">Usage</span><span class="p">(</span><span class="n">input_tokens</span><span class="o">=</span><span class="mi">12</span><span class="p">,</span> <span class="n">output_tokens</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+
+<span class="n">ledger</span> <span class="o">=</span> <span class="n">UsageLedger</span><span class="p">(</span><span class="n">store</span><span class="o">=</span><span class="p">{})</span>
+<span class="n">fuel</span> <span class="o">=</span> <span class="n">mk_fuel_proxy</span><span class="p">(</span>
+    <span class="n">ledger</span><span class="o">=</span><span class="n">ledger</span><span class="p">,</span>
+    <span class="n">call_model</span><span class="o">=</span><span class="n">call_model</span><span class="p">,</span>
+    <span class="n">price</span><span class="o">=</span><span class="k">lambda</span> <span class="n">model</span><span class="p">,</span> <span class="n">used</span><span class="p">:</span> <span class="p">(</span><span class="n">used</span><span class="o">.</span><span class="n">input_tokens</span> <span class="o">*</span> <span class="mi">1</span> <span class="o">+</span> <span class="n">used</span><span class="o">.</span><span class="n">output_tokens</span> <span class="o">*</span> <span class="mi">5</span><span class="p">)</span> <span class="o">/</span> <span class="mf">1e6</span><span class="p">,</span>  <span class="c1"># USD</span>
+    <span class="n">models</span><span class="o">=</span><span class="p">[</span><span class="s2">"small-model"</span><span class="p">],</span>                      <span class="c1"># what a page may ask for; the first is the default</span>
+    <span class="n">origins</span><span class="o">=</span><span class="p">[</span><span class="s2">"https://apps.example.com"</span><span class="p">],</span>        <span class="c1"># the pages that may call</span>
+    <span class="n">balance</span><span class="o">=</span><span class="n">prepaid_balance</span><span class="p">(</span><span class="n">ledger</span><span class="p">,</span> <span class="n">granted</span><span class="o">=</span><span class="k">lambda</span> <span class="n">who</span><span class="p">:</span> <span class="mf">5.00</span><span class="p">),</span>   <span class="c1"># USD bought, less what was spent</span>
+    <span class="n">credits_per_usd</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span>                         <span class="c1"># shown and sold in credits</span>
+<span class="p">)</span>
+<span class="n">app</span><span class="o">.</span><span class="n">mount</span><span class="p">(</span><span class="s2">"/api/fuel"</span><span class="p">,</span> <span class="n">fuel</span><span class="p">)</span>                     <span class="c1"># any ASGI host</span>
+</pre></div>
+</div>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Question</p></th>
+<th class="head"><p>Answer</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Who pays?</p></td>
+<td><p>the account that <code class="docutils literal notranslate"><span class="pre">principal_of(scope)</span></code> names; by default the one enlace_auth signed in. Nobody signed in, or a shared password: 401</p></td>
+</tr>
+<tr class="row-odd"><td><p>Which pages?</p></td>
+<td><p>those in <code class="docutils literal notranslate"><span class="pre">origins</span></code> only, checked on every call; there is no “any”. With an account from a cookie, pages of the endpoint’s own site: byok sends no cookie to another one</p></td>
+</tr>
+<tr class="row-even"><td><p>What if calls run side by side?</p></td>
+<td><p>each is recorded at the most it can cost before it runs, so together they cannot pass the balance; the real cost replaces it at the end</p></td>
+</tr>
+<tr class="row-odd"><td><p>What if a page closes, or the provider fails half-way?</p></td>
+<td><p>the model is stopped. What it told of its usage is counted, and the most that the text since then can have been (<code class="docutils literal notranslate"><span class="pre">cost_is_lower_bound</span></code>), so closing early is no way to pay less. That is too much for English: yield a <code class="docutils literal notranslate"><span class="pre">Usage</span></code> early (many providers tell what they read first) and one at the end, or give your tokenizer as <code class="docutils literal notranslate"><span class="pre">count_tokens</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>What if a model thinks before it speaks?</p></td>
+<td><p>nobody sees that, so a call closed before the first word pays for the prompt only, unless <code class="docutils literal notranslate"><span class="pre">call_model</span></code> yields a <code class="docutils literal notranslate"><span class="pre">Usage</span></code> as it goes</p></td>
+</tr>
+<tr class="row-odd"><td><p>How many at once?</p></td>
+<td><p>four calls of one person (<code class="docutils literal notranslate"><span class="pre">at_once</span></code>); one more is told <code class="docutils literal notranslate"><span class="pre">rate_limit</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>What if the server is killed, or stopped with calls under way?</p></td>
+<td><p>they may stay at the most they can cost, until <code class="docutils literal notranslate"><span class="pre">settle_abandoned(ledger,</span> <span class="pre">older_than=timedelta(hours=1))</span></code> settles them at nothing: run it at start</p></td>
+</tr>
+<tr class="row-odd"><td><p>What if the ledger, the price or the balance cannot be told?</p></td>
+<td><p>no call runs</p></td>
+</tr>
+<tr class="row-even"><td><p>What does an error say?</p></td>
+<td><p>one of the wire’s codes. A provider’s own words are neither sent, nor logged, nor recorded</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Any <a class="reference internal" href="#policies-the-strategy-library">policy</a> can stand beside the balance or in its place (<code class="docutils literal notranslate"><span class="pre">policy=rolling_window_calls(20,</span> <span class="pre">window=timedelta(hours=1))</span></code>); a full one is told <code class="docutils literal notranslate"><span class="pre">rate_limit</span></code>, and only a balance <code class="docutils literal notranslate"><span class="pre">no_credit</span></code>. A handler of your own can stand behind the wire (<code class="docutils literal notranslate"><span class="pre">fuel_app(handler,</span> <span class="pre">origins=…)</span></code>), and the metering can be used without it (<code class="docutils literal notranslate"><span class="pre">MeteredModel</span></code>).</p>
+<p>Behind <a class="reference external" href="https://github.com/i2mint/enlace_auth">enlace_auth</a>, a <code class="docutils literal notranslate"><span class="pre">POST</span></code> outside <code class="docutils literal notranslate"><span class="pre">/api/</span></code> needs its <code class="docutils literal notranslate"><span class="pre">X-CSRF-Token</span></code> header (and one under <code class="docutils literal notranslate"><span class="pre">/api/</span></code> too, for an app that says <code class="docutils literal notranslate"><span class="pre">csrf</span> <span class="pre">=</span> <span class="pre">true</span></code>): give byok’s <code class="docutils literal notranslate"><span class="pre">endpointSource</span></code> a <code class="docutils literal notranslate"><span class="pre">fetch</span></code> that adds it. The balance, the policy and the store are called from several threads. The check and the first record are one step for each person within a process, for endpoints that share one store object; with several worker processes on one ledger, calls in different ones can pass a balance together, by at most what they cost. The store must replace a file in one step (write another, then rename it): a row left half written refuses that person’s later calls. <code class="docutils literal notranslate"><span class="pre">prepaid_balance</span></code> reads all of a person’s rows for each call: past some thousands, keep a total of your own.</p>
+<p>No provider and no price list ship here: <code class="docutils literal notranslate"><span class="pre">call_model</span></code> and <code class="docutils literal notranslate"><span class="pre">price</span></code> are yours.</p>
+</section>
 <section id="ledger-layout">
 <h2>Ledger layout<a class="headerlink" href="#ledger-layout" title="Link to this heading">#</a></h2>
 <p>Keyed <code class="docutils literal notranslate"><span class="pre">{principal}/{YYYY-MM}/{id}.json</span></code> so “what did X spend this month” is a cheap subtree scan. The middleware writes <strong>write-ahead</strong> (<code class="docutils literal notranslate"><span class="pre">started</span></code> → <code class="docutils literal notranslate"><span class="pre">done</span></code>/<code class="docutils literal notranslate"><span class="pre">error</span></code> under one id): a costed call never spends on a shared key without a recoverable trace. A call that spends and <em>then</em> fails still counts: the <code class="docutils literal notranslate"><span class="pre">error</span></code> row’s <code class="docutils literal notranslate"><span class="pre">cost_usd</span></code> is read off the exception (<code class="docutils literal notranslate"><span class="pre">partial_spend</span></code>: the exception, or a <code class="docutils literal notranslate"><span class="pre">spend_receipt</span></code>/<code class="docutils literal notranslate"><span class="pre">weave_receipt</span></code> it carries (an object or a mapping), anywhere on its cause chain, with a <code class="docutils literal notranslate"><span class="pre">cost_usd_actual</span></code>/<code class="docutils literal notranslate"><span class="pre">cost_usd</span></code> attribute), and <code class="docutils literal notranslate"><span class="pre">cost_is_lower_bound</span></code> marks a row that may undercount. A <em>done</em> row is flagged the same way when its result reports <code class="docutils literal notranslate"><span class="pre">has_unknown_costs:</span> <span class="pre">true</span></code> (with or without a figure: <code class="docutils literal notranslate"><span class="pre">cost_usd_actual:</span> <span class="pre">null</span></code> is recorded as <code class="docutils literal notranslate"><span class="pre">0.0</span></code> and flagged, never read as free; a negative or non-finite figure is skipped and flags the row); an <code class="docutils literal notranslate"><span class="pre">extract_cost=</span></code> override may return a float, <code class="docutils literal notranslate"><span class="pre">None</span></code> or a <code class="docutils literal notranslate"><span class="pre">PartialSpend</span></code>. Override with <code class="docutils literal notranslate"><span class="pre">extract_partial_spend=</span></code>. The store is injected, so it grows from a local <code class="docutils literal notranslate"><span class="pre">dol.Files</span></code> to <code class="docutils literal notranslate"><span class="pre">s3dol</span></code>/<code class="docutils literal notranslate"><span class="pre">sqldol</span></code> without touching callers.</p>
@@ -445,7 +510,7 @@ connector — the open-closed shape the enlace family favors.</p>
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 07:06 UTC from <a href="https://github.com/i2mint/enlace_metering/commit/daf376377198eb6ffd25f9336334cc1659375d4b">daf3763</a> (main) · enlace_metering 0.0.1 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-22 13:33 UTC from <a href="https://github.com/i2mint/enlace_metering/commit/f0220f37234737d729e835337804741c5bfddd37">f0220f3</a> (main) · enlace_metering 0.0.1 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
@@ -486,6 +551,7 @@ connector — the open-closed shape the enlace family favors.</p>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#why-the-three-concerns">Why (the three concerns)</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#policies-the-strategy-library">Policies (the strategy library)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sell-model-calls-to-a-web-page-a-fuel-1-endpoint">Sell model calls to a web page: a <code class="docutils literal notranslate"><span class="pre">fuel/1</span></code> endpoint</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ledger-layout">Ledger layout</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#caller-secrets-in-error-text">Caller secrets in error text</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#install">Install</a></li>
@@ -518,8 +584,8 @@ connector — the open-closed shape the enlace family favors.</p>
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -531,7 +597,7 @@ connector — the open-closed shape the enlace family favors.</p>
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.24.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
 </p></div>
       
     </div>

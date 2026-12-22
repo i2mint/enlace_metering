@@ -2,15 +2,15 @@
 
 > Usage tracking + credit/quota access-gating for enlace MCP connectors (strategy-pattern policies + a durable ledger)
 
-
 ## Pages
 
-- [enlace_metering](index.html.md): Usage tracking &#42;&#42;and&#42;&#42; credit/quota access-gating for enlace MCP connectors — the platform’s “usage ...
-- [API reference](api.html.md): | &#96;enlace_metering&#96;   | enlace_metering — usage tracking + credit/quota access-gating for enlace con...
+- [enlace_metering](index.html.md): Usage tracking and credit/quota access-gating for enlace MCP connectors — the platform’s “usage &amp; ac...
+- [API reference](api.html.md): | enlace_metering | enlace_metering — usage tracking + credit/quota access-gating for enlace connect...
 - [enlace_metering](_autosummary/enlace_metering.html.md): enlace_metering — usage tracking + credit/quota access-gating for enlace connectors.
-- [enlace_metering.ledger](_autosummary/enlace_metering.ledger.html.md): Durable usage ledger — the &#42;recording&#42; half of metering.
-- [enlace_metering.policy](_autosummary/enlace_metering.policy.html.md): Access-gating policies — the &#42;enforcement&#42; half of metering (deny before spend).
-- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-06 07:06 UTC&#42;&#42; from commit &lt;a href="https://github.com/i2m...
+- [enlace_metering.fuel](_autosummary/enlace_metering.fuel.html.md): Model calls sold as credits: the public wire fuel/1 over the ledger and the gate.
+- [enlace_metering.ledger](_autosummary/enlace_metering.ledger.html.md): Durable usage ledger — the recording half of metering.
+- [enlace_metering.policy](_autosummary/enlace_metering.policy.html.md): Access-gating policies — the enforcement half of metering (deny before spend).
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-22 13:33 UTC from commit f0220f3 on branch main, for enlace&#95;...
 
 ## Optional
 
