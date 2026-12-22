@@ -1599,6 +1599,12 @@ class MeteringMiddleware(Middleware):
             scrubbed = _scrubbed_exception(exc, self.redact)
             if scrubbed is None:
                 raise
+        except BaseException as exc:  # cancelled: it has ended, at a cost nobody told
+            entry.update(status="error", error=type(exc).__name__)
+            entry["cost_is_lower_bound"] = True
+            entry.update(self._partial_spend_fields(exc))
+            entry["elapsed_s"] = (time.time_ns() - t0) / 1e9
+            raise
         finally:
             if free and (entry.get("cost_usd") or 0) > 0:
                 # The predicate said free but the call spent: a backstop, not a gate.

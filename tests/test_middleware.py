@@ -3,7 +3,7 @@
 import asyncio
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -15,6 +15,7 @@ from enlace_metering import (  # noqa: E402
     UsageLedger,
     credit_cap,
     prepaid_balance,
+    settle_abandoned,
     unlimited,
 )
 from enlace_metering import middleware as mw_mod  # noqa: E402
@@ -1278,3 +1279,60 @@ def test_a_prepaid_balance_counts_a_tool_under_way(monkeypatch):
     _run(mw.on_call_tool(_Ctx("other"), _look))  # no estimate: it counts at its end
     assert meanwhile[1:] == [pytest.approx(3.75)]
     assert left("owner@x.com") == pytest.approx(2.5)
+
+
+def test_a_cancelled_tool_does_not_stay_under_way(monkeypatch):
+    """Or a prepaid balance would be short of its estimate for good."""
+    store = {}
+    ledger = UsageLedger(store)
+    left = prepaid_balance(ledger, lambda who: 5.0)
+    mw = MeteringMiddleware(
+        ledger,
+        policy=unlimited(),
+        allowed={"owner@x.com"},
+        estimate_cost=lambda tool, args: 3.0,
+    )
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+
+    async def cancel_it():
+        running = asyncio.Event()
+
+        async def _slow(ctx):
+            running.set()
+            await asyncio.sleep(60)
+
+        call = asyncio.create_task(mw.on_call_tool(_Ctx("render"), _slow))
+        await running.wait()
+        during = left("owner@x.com")
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+        return during
+
+    assert _run(cancel_it()) == pytest.approx(2.0)
+    [row] = store.values()
+    assert (row["status"], row["error"]) == ("error", "CancelledError")
+    assert row["cost_is_lower_bound"] is True
+    assert left("owner@x.com") == pytest.approx(5.0)
+
+
+def test_a_tool_that_a_killed_server_left_can_be_settled():
+    ledger = UsageLedger({})
+    row = {"principal": "ann", "month": "2026-01", "id": "1", "tool": "render"}
+    began = {"ts": "2026-01-02T00:00:00+00:00", "status": "started"}
+    ledger.record({**row, **began, "proposed_cost_usd": 3.0})
+    left = prepaid_balance(ledger, lambda who: 5.0)
+    hour = timedelta(hours=1)
+    assert settle_abandoned(ledger, older_than=hour) == 0  # not a call of its own
+    assert left("ann") == pytest.approx(2.0)
+    assert settle_abandoned(ledger, older_than=hour, tools=["render"]) == 1
+    assert left("ann") == pytest.approx(5.0)
+
+
+def test_an_estimate_below_nothing_adds_no_credit():
+    ledger = UsageLedger({})
+    row = {"principal": "ann", "month": "2026-01", "id": "1", "status": "started"}
+    ledger.record(
+        {**row, "ts": "2026-01-02T00:00:00+00:00", "proposed_cost_usd": -100.0}
+    )
+    assert prepaid_balance(ledger, lambda who: 5.0)("ann") == pytest.approx(5.0)

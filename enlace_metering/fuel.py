@@ -72,6 +72,7 @@ from typing import (
     AsyncIterator,
     Awaitable,
     Callable,
+    Collection,
     Iterable,
     Mapping,
     Optional,
@@ -656,14 +657,16 @@ def settle_abandoned(
     ledger: UsageLedger,
     *,
     older_than: timedelta,
+    tools: Collection[str] = ("fuel.complete",),
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
 ) -> int:
     """Settle at nothing the calls that a process left at their highest price when it was
     killed, and say how many.
 
     Nobody knows what they used, and the person did not end them. *older_than*: longer
-    than any call can last, or one that still runs is settled too. Run it when the server
-    starts, or now and then.
+    than any call can last, or one that still runs is settled too. *tools*: whose calls,
+    by the ``tool`` of their rows; name your MCP tools too when :func:`prepaid_balance`
+    counts them. Run it when the server starts, or now and then.
 
     >>> ledger = UsageLedger({})
     >>> row = {"principal": "ann", "month": "2026-01", "id": "1", "tool": "fuel.complete"}
@@ -679,7 +682,7 @@ def settle_abandoned(
         try:
             row = ledger.store[key]
             began = _entry_ts(row)
-            ours = row.get("tool") == _TOOL and row.get("status") == "started"
+            ours = row.get("tool") in tools and row.get("status") == "started"
         except Exception as e:  # noqa: BLE001 - one row that cannot be read
             _log_error("reading a row", e)
             continue

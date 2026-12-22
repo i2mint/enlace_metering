@@ -133,8 +133,8 @@ class UsageLedger:
         so a cap under-counts it. With ``lower_bound_at_proposed=True`` such a row
         counts at ``max(recorded cost, proposed_cost_usd)`` when the call carried a
         finite ``proposed_cost_usd`` estimate. With ``started_at_proposed=True`` so does
-        a call under way (``status`` is ``"started"``), whose row has no cost yet. The
-        defaults leave the sum unchanged.
+        a call under way (``status`` is ``"started"``), whose row has no cost yet. An
+        estimate below nothing counts as nothing. The defaults leave the sum unchanged.
         """
         since = _as_utc(since)
         since_month = since.strftime("%Y-%m")
@@ -149,6 +149,7 @@ class UsageLedger:
                 if unknown:
                     proposed = _money(entry.get("proposed_cost_usd"))
                     if proposed is not None:
+                        proposed = max(proposed, 0.0)
                         cost = proposed if cost is None else max(cost, proposed)
                 if cost is not None:
                     total += cost
