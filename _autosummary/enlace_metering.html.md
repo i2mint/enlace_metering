@@ -118,7 +118,8 @@ A row flagged `cost_is_lower_bound` (an errored or unmetered call whose real
 cost is unknown) counts at its recorded `cost_usd` (often 0.0 or `None`),
 so a cap under-counts it. With `lower_bound_at_proposed=True` such a row
 counts at `max(recorded cost, proposed_cost_usd)` when the call carried a
-finite `proposed_cost_usd` estimate. With `started_at_proposed=True` so does
+finite `proposed_cost_usd` estimate, unless it was written off
+([`settle_abandoned()`](enlace_metering.fuel.html.md#enlace_metering.fuel.settle_abandoned)). With `started_at_proposed=True` so does
 a call under way (`status` is `"started"`), whose row has no cost yet. An
 estimate below nothing counts as nothing. With `origin`, only calls made from
 that page’s origin count. The defaults leave the sum unchanged.
@@ -137,11 +138,12 @@ object with these two methods. `since` is timezone-aware UTC.
 
 `lower_bound_at_proposed` asks `spend_since` to count rows flagged
 `cost_is_lower_bound` at their call’s `proposed_cost_usd` instead of their
-recorded figure. Policies pass it **only when opted in**, so a query object that
-predates the option (two positional arguments) keeps working.
-[`prepaid_balance()`](enlace_metering.fuel.html.md#enlace_metering.fuel.prepaid_balance) asks for more (`started_at_proposed`)
-and needs a [`UsageLedger`](enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger); so does [`per_page()`](#enlace_metering.per_page)
-(`origin`).
+recorded figure; `started_at_proposed` asks the same for calls under way, whose
+rows have no cost yet. Policies pass each **only when opted in**, so a query object
+that knows neither (two positional arguments) keeps working.
+[`prepaid_balance()`](enlace_metering.fuel.html.md#enlace_metering.fuel.prepaid_balance) always asks for the second, and
+[`per_page()`](#enlace_metering.per_page) for more (`origin`): they need a
+[`UsageLedger`](enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger).
 
 ### enlace_metering.balance_gate(get_balance)
 
@@ -164,7 +166,7 @@ A count-based quota (no cost model needed) — useful for free/rate-limited tool
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
-### enlace_metering.credit_cap(usd_per_period, `*`, period='month', lower_bound_at_proposed=False)
+### enlace_metering.credit_cap(usd_per_period, `*`, period='month', lower_bound_at_proposed=False, started_at_proposed=False)
 
 Deny once spend in the current calendar `period` reaches `usd_per_period`.
 
@@ -178,6 +180,27 @@ cap (“you’ve hit your limit”).
 `cost_is_lower_bound` (an errored or unmetered call, recorded at about 0) at
 their call’s `proposed_cost_usd`, so the cap does not under-count them. Off by
 default: the sum is unchanged.
+
+`started_at_proposed=True` counts the calls under way at their
+`proposed_cost_usd` too. **Without it, calls sent side by side are each checked
+against the same sum, and can pass the cap together.** With it they cannot, within
+one process, by more than their estimates were too low; a call without an estimate
+counts once it has ended. A call belongs to the period in which it began. One whose
+process was killed stays under way until
+[`settle_abandoned()`](enlace_metering.fuel.html.md#enlace_metering.fuel.settle_abandoned) writes it off. Off by default.
+
+```pycon
+>>> from datetime import timezone
+>>> from enlace_metering.ledger import UsageLedger
+>>> now, ledger = datetime(2026, 1, 2, tzinfo=timezone.utc), UsageLedger({})
+>>> row = {"principal": "ann", "month": "2026-01", "ts": now.isoformat()}
+>>> _ = ledger.record({**row, "id": "1", "status": "started", "proposed_cost_usd": 4})
+>>> request = GateRequest("ann", ledger, now, proposed_cost_usd=2)
+>>> credit_cap(5)(request).allow
+True
+>>> credit_cap(5, started_at_proposed=True)(request).reason
+'monthly credit cap of $5.00 reached (spent $4.00 this month, calls under way included)'
+```
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
@@ -284,7 +307,7 @@ the next is refused until the oldest leaves the window.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
-### enlace_metering.rolling_window_cap(usd, `*`, window, lower_bound_at_proposed=False)
+### enlace_metering.rolling_window_cap(usd, `*`, window, lower_bound_at_proposed=False, started_at_proposed=False)
 
 Deny once spend in the trailing `window` reaches `usd`.
 
@@ -294,7 +317,9 @@ smoother rate control. Forward-looking when `proposed_cost_usd` is given.
 `lower_bound_at_proposed=True` counts rows the meter flagged
 `cost_is_lower_bound` (an errored or unmetered call, recorded at about 0) at
 their call’s `proposed_cost_usd`, so the cap does not under-count them. Off by
-default: the sum is unchanged.
+default: the sum is unchanged. `started_at_proposed=True` counts the calls under
+way so too, as in [`credit_cap()`](#enlace_metering.credit_cap); a call belongs to the moment it began, so let
+`window` be longer than the longest call.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
@@ -329,7 +354,8 @@ killed, and say how many.
 Nobody knows what they used, and the person did not end them. *older_than*: longer
 than any call can last, or one that still runs is settled too. *tools*: whose calls,
 by the `tool` of their rows; name your MCP tools too when [`prepaid_balance()`](#enlace_metering.prepaid_balance)
-counts them. Run it when the server starts, or now and then.
+or a cap with `started_at_proposed` counts them. Run it when the server starts, or
+now and then.
 
 ```pycon
 >>> ledger = UsageLedger({})

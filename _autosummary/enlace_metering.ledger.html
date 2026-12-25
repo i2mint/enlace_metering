@@ -452,7 +452,8 @@ store, and the first <code class="docutils literal notranslate"><span class="pre
 cost is unknown) counts at its recorded <code class="docutils literal notranslate"><span class="pre">cost_usd</span></code> (often 0.0 or <code class="docutils literal notranslate"><span class="pre">None</span></code>),
 so a cap under-counts it. With <code class="docutils literal notranslate"><span class="pre">lower_bound_at_proposed=True</span></code> such a row
 counts at <code class="docutils literal notranslate"><span class="pre">max(recorded</span> <span class="pre">cost,</span> <span class="pre">proposed_cost_usd)</span></code> when the call carried a
-finite <code class="docutils literal notranslate"><span class="pre">proposed_cost_usd</span></code> estimate. With <code class="docutils literal notranslate"><span class="pre">started_at_proposed=True</span></code> so does
+finite <code class="docutils literal notranslate"><span class="pre">proposed_cost_usd</span></code> estimate, unless it was written off
+(<a class="reference internal" href="enlace_metering.fuel.html#enlace_metering.fuel.settle_abandoned" title="enlace_metering.fuel.settle_abandoned"><code class="xref py py-func docutils literal notranslate"><span class="pre">settle_abandoned()</span></code></a>). With <code class="docutils literal notranslate"><span class="pre">started_at_proposed=True</span></code> so does
 a call under way (<code class="docutils literal notranslate"><span class="pre">status</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;started&quot;</span></code>), whose row has no cost yet. An
 estimate below nothing counts as nothing. With <code class="docutils literal notranslate"><span class="pre">origin</span></code>, only calls made from
 that page’s origin count. The defaults leave the sum unchanged.</p>

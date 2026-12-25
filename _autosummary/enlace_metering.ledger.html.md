@@ -67,7 +67,8 @@ A row flagged `cost_is_lower_bound` (an errored or unmetered call whose real
 cost is unknown) counts at its recorded `cost_usd` (often 0.0 or `None`),
 so a cap under-counts it. With `lower_bound_at_proposed=True` such a row
 counts at `max(recorded cost, proposed_cost_usd)` when the call carried a
-finite `proposed_cost_usd` estimate. With `started_at_proposed=True` so does
+finite `proposed_cost_usd` estimate, unless it was written off
+([`settle_abandoned()`](enlace_metering.fuel.html.md#enlace_metering.fuel.settle_abandoned)). With `started_at_proposed=True` so does
 a call under way (`status` is `"started"`), whose row has no cost yet. An
 estimate below nothing counts as nothing. With `origin`, only calls made from
 that page’s origin count. The defaults leave the sum unchanged.

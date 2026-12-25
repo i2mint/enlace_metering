@@ -16,14 +16,19 @@ policy = em.per_principal(
     {"owner@example.com": em.unlimited()},          # owner: no cap
     default=em.require_all(                          # everyone else:
         em.per_call_cap(2.00),                       #   ≤ $2 per call, AND
-        em.credit_cap(20.00, period="month"),        #   ≤ $20 / calendar month
+        em.credit_cap(                               #   ≤ $20 / calendar month,
+            20.00, period="month", started_at_proposed=True,  # calls under way included
+        ),
     ),
 )
 
 # 3. enforce (the glue) — one FastMCP middleware over EVERY tool call, fail-closed.
 #    (needs `pip install enlace_metering[mcp]`)
 from enlace_metering import MeteringMiddleware
-mw = MeteringMiddleware(ledger, policy=policy, allowed={"owner@example.com"})
+mw = MeteringMiddleware(
+    ledger, policy=policy, allowed={"owner@example.com"},
+    estimate_cost=lambda tool, args: 0.50,           # what a call may cost: both caps need it
+)
 # app = py2mcp.http.mk_http_app(refs, auth=AUTH, middleware=[mw], stateless_http=True)
 ```
 
@@ -42,7 +47,7 @@ The gate runs **before** the ledger sees the event — enforcement is a distinct
 All are constructors returning a `GatePolicy`; compose with `require_all` / `per_principal`.
 
 - `unlimited()` — always allow (record only).
-- `credit_cap(usd_per_period, period="month")` — prepaid/metered cap per calendar period (resets on the boundary). `lower_bound_at_proposed=True` (here and on `rolling_window_cap`) counts rows flagged `cost_is_lower_bound` at their call’s `proposed_cost_usd` instead of the recorded ~0, so errored or unmetered calls are not under-counted; off by default.
+- `credit_cap(usd_per_period, period="month")` — prepaid/metered cap per calendar period (resets on the boundary). `lower_bound_at_proposed=True` (here and on `rolling_window_cap`) counts rows flagged `cost_is_lower_bound` at their call’s `proposed_cost_usd` instead of the recorded ~0 (a call that fails without telling a cost is not flagged: see [Ledger layout]()); `started_at_proposed=True` (on both too) counts the calls under way at their `proposed_cost_usd`: without it, calls sent side by side are each checked against the same sum and can pass the cap together ([more]()). Both are off by default.
 - `rolling_window_cap(usd, window=timedelta(days=1))` — sliding-window cap (rate control).
 - `per_call_cap(usd)` — reject a single call whose *estimated* cost exceeds `usd`.
 - `call_count_cap(n, period="day")` — count-based quota (no cost model needed).
@@ -53,6 +58,15 @@ All are constructors returning a `GatePolicy`; compose with `require_all` / `per
 - `require_all(*policies)` — AND / most-restrictive (first denial wins).
 
 Forward-looking gating (deny a call that *would* cross a cap) needs a proposed-cost estimate — pass `estimate_cost=(tool, args) -> usd|None` to the middleware. Without one, caps block on already-accumulated usage (“you’ve hit your limit”). Pass `is_free_call=(tool, args) -> bool` to keep a capped caller’s free forms (dry-run previews, zero-cost paths): a call it marks free is recorded (`free_call: true`) but skips every policy (cap, call count, tiers). The predicate sees the raw client arguments before the tool’s own coercion, so accept only strict values (`args.get("dry_run") is True`, never truthiness: `"false"` is truthy until the tool coerces it); a free call that then reports a cost is flagged `free_call_spent` and logged. It fails closed (an exception or any non-`True` answer gates the call), and any schema it needs must be looked up server-side, never taken from the client.
+
+### Calls under way
+
+A tool that runs has no cost yet, and an agent sends calls in parallel: thirty calls of $2 at one time all pass `credit_cap(20)`. With `credit_cap(20, started_at_proposed=True)` ten do. What to know:
+
+- **It goes by your estimate.** Give `estimate_cost` the most a call can cost: when the real cost is higher, the cap is passed by the difference, for each call under way. The estimator sees the raw arguments, before the tool’s own coercion. A call without an estimate (`None`; one that fails or is below 0 too, with a warning in the log) or outside `metered_tools` counts once it has ended; one whose estimate is no number is refused.
+- **It holds within one process**, for all that share one store object. Several processes on one ledger can each let a call through at the same moment.
+- A tool that calls another metered tool needs room for both estimates.
+- A killed server leaves its calls under way. `settle_abandoned(ledger, older_than=timedelta(hours=1), tools=["render"])` at start, and now and then, writes them off, at nothing, though the provider may have billed them; `older_than` must be longer than any call can last, and only the `tools` you name are looked at.
 
 ## Sell model calls to a web page: a `fuel/1` endpoint
 

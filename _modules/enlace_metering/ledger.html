@@ -925,7 +925,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        cost is unknown) counts at its recorded ``cost_usd`` (often 0.0 or ``None``),</span>
 <span class="sd">        so a cap under-counts it. With ``lower_bound_at_proposed=True`` such a row</span>
 <span class="sd">        counts at ``max(recorded cost, proposed_cost_usd)`` when the call carried a</span>
-<span class="sd">        finite ``proposed_cost_usd`` estimate. With ``started_at_proposed=True`` so does</span>
+<span class="sd">        finite ``proposed_cost_usd`` estimate, unless it was written off</span>
+<span class="sd">        (:func:`~enlace_metering.fuel.settle_abandoned`). With ``started_at_proposed=True`` so does</span>
 <span class="sd">        a call under way (``status`` is ``"started"``), whose row has no cost yet. An</span>
 <span class="sd">        estimate below nothing counts as nothing. With ``origin``, only calls made from</span>
 <span class="sd">        that page's origin count. The defaults leave the sum unchanged.</span>
@@ -940,7 +941,9 @@ window.runMermaid = runMermaid;</script>
             <span class="k">if</span> <span class="n">ts</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">ts</span> <span class="o">&gt;=</span> <span class="n">since</span><span class="p">:</span>
                 <span class="n">cost</span> <span class="o">=</span> <span class="n">_money</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cost_usd"</span><span class="p">))</span>
                 <span class="n">unknown</span> <span class="o">=</span> <span class="p">(</span>
-                    <span class="n">lower_bound_at_proposed</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cost_is_lower_bound"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span>
+                    <span class="n">lower_bound_at_proposed</span>
+                    <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cost_is_lower_bound"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span>
+                    <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"error"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">ABANDONED</span>  <span class="c1"># written off, at nothing</span>
                 <span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="n">started_at_proposed</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"started"</span><span class="p">)</span>
                 <span class="k">if</span> <span class="n">unknown</span><span class="p">:</span>
                     <span class="n">proposed</span> <span class="o">=</span> <span class="n">_money</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"proposed_cost_usd"</span><span class="p">))</span>
