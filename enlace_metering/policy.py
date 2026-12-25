@@ -107,7 +107,7 @@ def _spent(request: "GateRequest", since: datetime, **options: bool) -> float:
 
 
 def _under_way(counted: bool) -> str:
-    """What a refusal adds when its sum holds more than was spent."""
+    """What a refusal adds when its sum is more than what was spent, if calls run."""
     return ", calls under way included" if counted else ""
 
 
@@ -163,10 +163,12 @@ def credit_cap(
     default: the sum is unchanged.
 
     ``started_at_proposed=True`` counts the calls under way at their
-    ``proposed_cost_usd`` too, so that calls sent side by side cannot pass the cap
-    together. It takes an estimate for each call: one without counts once it has ended.
-    A call whose process was killed stays under way until
-    :func:`~enlace_metering.fuel.settle_abandoned` settles it. Off by default.
+    ``proposed_cost_usd`` too. **Without it, calls sent side by side are each checked
+    against the same sum, and can pass the cap together.** With it they cannot, within
+    one process, by more than their estimates were too low; a call without an estimate
+    counts once it has ended. A call belongs to the period in which it began. One whose
+    process was killed stays under way until
+    :func:`~enlace_metering.fuel.settle_abandoned` writes it off. Off by default.
 
     >>> from datetime import timezone
     >>> from enlace_metering.ledger import UsageLedger
@@ -228,7 +230,8 @@ def rolling_window_cap(
     ``cost_is_lower_bound`` (an errored or unmetered call, recorded at about 0) at
     their call's ``proposed_cost_usd``, so the cap does not under-count them. Off by
     default: the sum is unchanged. ``started_at_proposed=True`` counts the calls under
-    way so too, as in :func:`credit_cap`; a call belongs to the moment it began.
+    way so too, as in :func:`credit_cap`; a call belongs to the moment it began, so let
+    ``window`` be longer than the longest call.
     """
 
     if usd < 0:

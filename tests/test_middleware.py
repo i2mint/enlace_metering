@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from functools import partial
 
 import pytest
@@ -1478,9 +1479,10 @@ def test_an_estimate_below_nothing_adds_no_credit():
     assert prepaid_balance(ledger, lambda who: 5.0)("ann") == pytest.approx(5.0)
 
 
-@pytest.mark.parametrize(
-    "cap", [P.credit_cap, partial(P.rolling_window_cap, window=timedelta(days=1))]
-)
+CAPS = [P.credit_cap, partial(P.rolling_window_cap, window=timedelta(days=1))]
+
+
+@pytest.mark.parametrize("cap", CAPS)
 @pytest.mark.parametrize("counted, run", [(True, 10), (False, 30)])
 def test_tools_sent_side_by_side_cannot_pass_a_cap_together(
     monkeypatch, cap, counted, run
@@ -1542,5 +1544,54 @@ def test_a_cap_that_counts_calls_under_way_goes_by_their_real_cost_in_the_end(
 
     for _ in range(3):  # 0, 0.5 and 1.0 spent: room for one more estimate each time
         _run(mw.on_call_tool(_Ctx("render"), _cheap))
-    with pytest.raises(ToolError, match=r"spent \$1.50 this month"):
+    with pytest.raises(ToolError, match=r"spent \$1.50 this month, calls under way"):
         _run(mw.on_call_tool(_Ctx("render"), _cheap))
+
+
+@pytest.mark.parametrize("cap", CAPS)
+def test_a_call_that_was_written_off_leaves_its_room_in_a_cap(cap):
+    now = datetime.now(timezone.utc)
+    ledger = UsageLedger({}, remember_settled=True)
+    row = {"principal": "ann", "month": now.strftime("%Y-%m"), "id": "1"}
+    began = {"ts": now.isoformat(), "status": "started", "tool": "render"}
+    ledger.record({**row, **began, "proposed_cost_usd": 5.0})
+    policy = cap(5.0, started_at_proposed=True, lower_bound_at_proposed=True)
+    request = P.GateRequest("ann", ledger, now, proposed_cost_usd=5.0)
+    assert not policy(request).allow
+    later = {"now": lambda: now + timedelta(hours=2), "older_than": timedelta(hours=1)}
+    assert settle_abandoned(ledger, tools=["render"], **later) == 1
+    assert policy(request).allow and policy(request).allow
+
+
+@pytest.mark.parametrize(
+    "estimate, seen",
+    [(float("nan"), None), (-1, None), (True, None), ("2", None), (KeyError("k"), None)]
+    + [(None, None), (2, 2.0), (Decimal("2.5"), 2.5), (0, 0.0)],
+)
+def test_an_estimate_that_cannot_be_used_is_logged(monkeypatch, caplog, estimate, seen):
+    def estimate_cost(tool, args):
+        if isinstance(estimate, Exception):
+            raise estimate
+        return estimate
+
+    asked = []
+
+    def policy(request):
+        asked.append(request.proposed_cost_usd)
+        return Decision(True)
+
+    mw = MeteringMiddleware(
+        UsageLedger({}),
+        policy=policy,
+        allowed={"owner@x.com"},
+        estimate_cost=estimate_cost,
+    )
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+
+    async def _next(ctx):
+        return _Result({})
+
+    _run(mw.on_call_tool(_Ctx("render"), _next))
+    assert asked == [seen]
+    told = [r for r in caplog.records if "no usable estimate" in r.getMessage()]
+    assert len(told) == (seen is None and estimate is not None)

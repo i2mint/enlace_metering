@@ -48,6 +48,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache, partial
+from numbers import Number
 from types import MappingProxyType
 from typing import Any, Callable, Iterable, Mapping, Optional, Union
 from urllib.parse import quote
@@ -1555,6 +1556,31 @@ class MeteringMiddleware(Middleware):
             )
             return False
 
+    def _estimate(self, tool, args) -> Optional[float]:
+        """What the host expects this call to cost, or ``None``. An estimate that cannot
+        be used does not stop the call, but the gate then sees less than it was meant
+        to: that is logged."""
+        if self.estimate_cost is None:
+            return None
+        try:
+            proposed = self.estimate_cost(tool, args)
+            if proposed is None:
+                return None
+            if isinstance(proposed, bool) or not isinstance(proposed, Number):
+                raise TypeError("an estimate is a number")
+            proposed = float(proposed)
+            if not proposed >= 0:
+                raise ValueError("an estimate is 0 or more")
+            return proposed
+        except Exception as exc:  # noqa: BLE001 — a bad estimate must not crash the gate
+            _logger.warning(
+                "enlace_metering: no usable estimate for a call to %r (%s); "
+                "it is checked without one",
+                tool,
+                type(exc).__name__,
+            )
+            return None
+
     async def _gate_and_meter(self, context, call_next, email: str):
         tool = getattr(context.message, "name", None)
         args = getattr(context.message, "arguments", None) or {}
@@ -1568,11 +1594,7 @@ class MeteringMiddleware(Middleware):
         metered = self.metered_tools is None or tool in self.metered_tools
         free = metered and self._is_free(tool, args)
         if metered and not free:
-            if self.estimate_cost is not None:
-                try:
-                    proposed = self.estimate_cost(tool, args)
-                except Exception:  # noqa: BLE001 — a bad estimate must not crash the gate
-                    proposed = None
+            proposed = self._estimate(tool, args)
 
         t0 = time.time_ns()
         entry = {

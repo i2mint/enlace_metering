@@ -279,6 +279,7 @@ def test_calls_under_way_count_in_a_cap_only_when_asked_for(make):
         return policy(P.GateRequest("ann", ledger, NOW, proposed, origin=origin))
 
     assert ask(make(), 3.0).remaining_usd == 3.0
+    assert "under way" not in ask(make(), 3.1).reason
     counting = make(started_at_proposed=True)
     assert ask(counting, 0.5).allow and not ask(counting, 0.6).allow
     both = make(started_at_proposed=True, lower_bound_at_proposed=True)
