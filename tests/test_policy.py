@@ -255,3 +255,33 @@ def test_per_page_counts_each_pages_calls_by_itself():
     assert ask(money, "b")
     assert not ask(P.per_page(P.credit_cap(2.9, lower_bound_at_proposed=True)), "b")
     assert ask(P.per_page(P.credit_cap(3.1, lower_bound_at_proposed=True)), "b")
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda **kw: P.credit_cap(3.0, **kw),
+        lambda **kw: P.rolling_window_cap(3.0, window=timedelta(days=1), **kw),
+    ],
+)
+def test_calls_under_way_count_in_a_cap_only_when_asked_for(make):
+    from enlace_metering.ledger import UsageLedger
+
+    assert make()(_req(spend=2.0)).allow  # a query object that knows no option
+    ledger = UsageLedger({})
+    row = {"principal": "ann", "month": "2026-08", "ts": NOW.isoformat()}
+    under_way = {"status": "started", "proposed_cost_usd": 2.5, "origin": "a"}
+    ledger.record({**row, "id": "1", **under_way})
+    ended = {"status": "error", "cost_usd": 0.0, "cost_is_lower_bound": True}
+    ledger.record({**row, "id": "2", "proposed_cost_usd": 0.4, **ended})
+
+    def ask(policy, proposed, origin=None):
+        return policy(P.GateRequest("ann", ledger, NOW, proposed, origin=origin))
+
+    assert ask(make(), 3.0).remaining_usd == 3.0
+    counting = make(started_at_proposed=True)
+    assert ask(counting, 0.5).allow and not ask(counting, 0.6).allow
+    both = make(started_at_proposed=True, lower_bound_at_proposed=True)
+    assert ask(both, 0.1).allow and not ask(both, 0.2).allow
+    page = P.per_page(counting)
+    assert not ask(page, 0.6, origin="a").allow and ask(page, 3.0, origin="b").allow

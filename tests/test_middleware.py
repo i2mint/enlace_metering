@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
+from functools import partial
 
 import pytest
 
@@ -22,6 +23,7 @@ from enlace_metering import (  # noqa: E402
     unlimited,
 )
 from enlace_metering import middleware as mw_mod  # noqa: E402
+from enlace_metering import policy as P  # noqa: E402
 from enlace_metering.ledger import one_at_a_time  # noqa: E402
 from enlace_metering.middleware import MeteringMiddleware  # noqa: E402
 
@@ -1474,3 +1476,71 @@ def test_an_estimate_below_nothing_adds_no_credit():
         {**row, "ts": "2026-01-02T00:00:00+00:00", "proposed_cost_usd": -100.0}
     )
     assert prepaid_balance(ledger, lambda who: 5.0)("ann") == pytest.approx(5.0)
+
+
+@pytest.mark.parametrize(
+    "cap", [P.credit_cap, partial(P.rolling_window_cap, window=timedelta(days=1))]
+)
+@pytest.mark.parametrize("counted, run", [(True, 10), (False, 30)])
+def test_tools_sent_side_by_side_cannot_pass_a_cap_together(
+    monkeypatch, cap, counted, run
+):
+    """Thirty calls of $2 each against $20: ten of them, when calls under way count."""
+    ledger = UsageLedger({})
+    mw = MeteringMiddleware(
+        ledger,
+        policy=cap(20.0, **({"started_at_proposed": True} if counted else {})),
+        allowed={"owner@x.com"},
+        estimate_cost=lambda tool, args: 2.0,
+    )
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+
+    async def burst():
+        checked, all_checked = [], asyncio.Event()
+
+        def another_is_checked():
+            checked.append(1)
+            if len(checked) == 30:
+                all_checked.set()
+
+        async def _render(ctx):
+            another_is_checked()
+            await all_checked.wait()  # so all that were let in run at one time
+            return _Result({"cost_usd": 2.0})
+
+        async def one():
+            try:
+                return await mw.on_call_tool(_Ctx("render"), _render)
+            except ToolError as refused:
+                another_is_checked()
+                return refused
+
+        return await asyncio.gather(*(one() for _ in range(30)))
+
+    answers = _run(asyncio.wait_for(burst(), 20))
+    refused = [a for a in answers if isinstance(a, ToolError)]
+    assert len(answers) - len(refused) == run
+    assert all("calls under way included" in str(a) for a in refused)
+    began = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    assert ledger.spend_since("owner@x.com", began) == pytest.approx(run * 2.0)
+
+
+def test_a_cap_that_counts_calls_under_way_goes_by_their_real_cost_in_the_end(
+    monkeypatch,
+):
+    ledger = UsageLedger({})
+    mw = MeteringMiddleware(
+        ledger,
+        policy=P.credit_cap(5.0, started_at_proposed=True),
+        allowed={"owner@x.com"},
+        estimate_cost=lambda tool, args: 4.0,
+    )
+    monkeypatch.setattr(mw_mod, "token_email", lambda: "owner@x.com")
+
+    async def _cheap(ctx):
+        return _Result({"cost_usd": 0.5})
+
+    for _ in range(3):  # 0, 0.5 and 1.0 spent: room for one more estimate each time
+        _run(mw.on_call_tool(_Ctx("render"), _cheap))
+    with pytest.raises(ToolError, match=r"spent \$1.50 this month"):
+        _run(mw.on_call_tool(_Ctx("render"), _cheap))
