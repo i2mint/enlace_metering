@@ -27,17 +27,20 @@ tiered plans (e.g. the owner unlimited, everyone else a monthly cap).
 
 ### Functions
 
-| [`unlimited`](#enlace_metering.policy.unlimited)()                                   | Always allow — the meter still records, but nothing is gated (e.g. the owner).       |
-|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
-| [`credit_cap`](#enlace_metering.policy.credit_cap)(usd_per_period, \*[, period, ...]) | Deny once spend in the current calendar `period` reaches `usd_per_period`.           |
-| [`rolling_window_cap`](#enlace_metering.policy.rolling_window_cap)(usd, \*, window[, ...])    | Deny once spend in the trailing `window` reaches `usd`.                              |
-| [`per_call_cap`](#enlace_metering.policy.per_call_cap)(usd)                             | Deny a single call whose *estimated* cost exceeds `usd`.                             |
-| [`call_count_cap`](#enlace_metering.policy.call_count_cap)(max_calls, \*[, period])       | Deny once the principal has made `max_calls` in the current calendar `period`.       |
-| [`rolling_window_calls`](#enlace_metering.policy.rolling_window_calls)(max_calls, \*, window)   | Deny once the principal has made `max_calls` calls in the trailing `window`.         |
-| [`balance_gate`](#enlace_metering.policy.balance_gate)(get_balance)                     | Deny when a principal's prepaid balance can't cover the call.                        |
-| [`per_principal`](#enlace_metering.policy.per_principal)(policies, \*[, default])        | Route to a per-principal policy (tiered plans): `{email: policy, ...}`.              |
-| [`per_page`](#enlace_metering.policy.per_page)(policy)                              | *policy* for each page by itself: it sees only what was used from the page's origin. |
-| [`require_all`](#enlace_metering.policy.require_all)(\*policies)                       | Allow only if every policy allows; first denial wins (AND / most-restrictive).       |
+| [`unlimited`](#enlace_metering.policy.unlimited)()                                   | Always allow — the meter still records, but nothing is gated (e.g. the owner).                                                                                                      |
+|------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`credit_cap`](#enlace_metering.policy.credit_cap)(usd_per_period, \*[, period, ...]) | Deny once spend in the current calendar `period` reaches `usd_per_period`.                                                                                                          |
+| [`rolling_window_cap`](#enlace_metering.policy.rolling_window_cap)(usd, \*, window[, ...])    | Deny once spend in the trailing `window` reaches `usd`.                                                                                                                             |
+| [`per_call_cap`](#enlace_metering.policy.per_call_cap)(usd)                             | Deny a single call whose *estimated* cost exceeds `usd`.                                                                                                                            |
+| [`call_count_cap`](#enlace_metering.policy.call_count_cap)(max_calls, \*[, period])       | Deny once the principal has made `max_calls` in the current calendar `period`.                                                                                                      |
+| [`rolling_window_calls`](#enlace_metering.policy.rolling_window_calls)(max_calls, \*, window)   | Deny once the principal has made `max_calls` calls in the trailing `window`.                                                                                                        |
+| [`balance_gate`](#enlace_metering.policy.balance_gate)(get_balance)                     | Deny when a principal's prepaid balance can't cover the call.                                                                                                                       |
+| [`per_principal`](#enlace_metering.policy.per_principal)(policies, \*[, default])        | Route to a per-principal policy (tiered plans): `{email: policy, ...}`.                                                                                                             |
+| [`per_group`](#enlace_metering.policy.per_group)(policies, \*[, default])            | Route by the groups that the host puts a person in: `{group: policy, ...}`.                                                                                                         |
+| [`total_cap`](#enlace_metering.policy.total_cap)(usd_per_period, \*[, period])       | Deny everybody once all that everybody spent in the current calendar `period` reaches `usd_per_period`: the most that this ledger lets in, by the prices and estimates it is given. |
+| [`only_while`](#enlace_metering.policy.only_while)(is_on)                             | A switch: allow only while `is_on()` answers exactly `True`.                                                                                                                        |
+| [`per_page`](#enlace_metering.policy.per_page)(policy)                              | *policy* for each page by itself: it sees only what was used from the page's origin.                                                                                                |
+| [`require_all`](#enlace_metering.policy.require_all)(\*policies)                       | Allow only if every policy allows; first denial wins (AND / most-restrictive).                                                                                                      |
 
 ### Classes
 
@@ -46,15 +49,16 @@ tiered plans (e.g. the owner unlimited, everyone else a monthly cap).
 | [`Decision`](#enlace_metering.policy.Decision)(allow[, reason, remaining_usd, ...]) | A gate outcome.                                                                |
 | [`GateRequest`](#enlace_metering.policy.GateRequest)(principal, ledger, now[, ...])    | Everything a policy needs to decide one call.                                  |
 
-### *class* enlace_metering.policy.Decision(allow, reason='', remaining_usd=None, call_too_large=False, no_credit=False)
+### *class* enlace_metering.policy.Decision(allow, reason='', remaining_usd=None, call_too_large=False, no_credit=False, closed=False)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 A gate outcome. `allow` is the verdict; `reason` is a human-facing
 explanation (surfaced to the caller on denial, and useful as a remaining-budget
 note on approval). `remaining_usd` is set by cap policies when meaningful,
-`call_too_large` by one that will refuse this call whenever it is made, and
-`no_credit` by one that will refuse it until credit is bought.
+`call_too_large` by one that will refuse this call whenever it is made,
+`no_credit` by one that will refuse it until credit is bought, and `closed` by
+one that refuses everybody ([`only_while()`](#enlace_metering.policy.only_while)).
 
 ### enlace_metering.policy.GatePolicy
 
@@ -67,7 +71,7 @@ principal via [`per_principal()`](#enlace_metering.policy.per_principal)).
 
 alias of `Callable`[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
 
-### *class* enlace_metering.policy.GateRequest(principal, ledger, now, proposed_cost_usd=None, tool=None, origin=None)
+### *class* enlace_metering.policy.GateRequest(principal, ledger, now, proposed_cost_usd=None, tool=None, origin=None, groups=frozenset({}))
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -78,7 +82,8 @@ Everything a policy needs to decide one call.
 is this call’s *estimated* cost when the host can estimate it (else `None` — the
 gate then blocks on already-accumulated usage, the “you’ve hit your limit” model);
 `tool` is the operation name (for logging / per-tool policies); `origin` is the
-page the call comes from, where there is one ([`per_page()`](#enlace_metering.policy.per_page)).
+page the call comes from, where there is one ([`per_page()`](#enlace_metering.policy.per_page)); `groups` are the
+names of the groups that the host puts this person in ([`per_group()`](#enlace_metering.policy.per_group)).
 
 ### *class* enlace_metering.policy.UsageQuery(\*args, \*\*kwargs)
 
@@ -158,6 +163,25 @@ True
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
 
+### enlace_metering.policy.only_while(is_on)
+
+A switch: allow only while `is_on()` answers exactly `True`.
+
+An error, `None` or any other answer is off. So let it look for something that says
+*serve*, not for something that says *stop*: `only_while(Path("serving").exists)`
+is off when the file, its folder or its disk is gone. To stop every route at once,
+give it to the ledger: `UsageLedger(store, overall=require_all(only_while(is_on),
+total_cap(50)))`. It is asked for each call, and must answer at once: others wait
+for it. A call that is under way goes on to its end.
+
+```pycon
+>>> only_while(lambda: True)(None).allow, only_while(lambda: "yes")(None).allow
+(True, False)
+```
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
+
 ### enlace_metering.policy.per_call_cap(usd)
 
 Deny a single call whose *estimated* cost exceeds `usd`.
@@ -165,6 +189,27 @@ Deny a single call whose *estimated* cost exceeds `usd`.
 Needs `proposed_cost_usd` (the host must estimate); a call with no estimate is
 allowed (nothing to compare). Pair with a period cap via [`require_all()`](#enlace_metering.policy.require_all) to
 bound both the per-call blast radius and the cumulative spend.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
+
+### enlace_metering.policy.per_group(policies, `*`, default=None)
+
+Route by the groups that the host puts a person in: `{group: policy, ...}`.
+
+The **first** group of *policies* that the person is in decides, so write the most
+generous one first. Each person is held to it alone: it is no budget that a group
+shares. `default` handles a person in none of them; without one, they are
+**denied**, and so is everybody when nothing says who is in which group.
+
+```pycon
+>>> policy = per_group({"staff": unlimited(), "friends": per_call_cap(1)})
+>>> def may(*groups):
+...     request = GateRequest("ann", None, None, 2.0, groups=groups)
+...     return policy(request).allow
+>>> may("friends", "staff"), may("friends"), may("others"), may()
+(True, False, False, False)
+```
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
@@ -231,6 +276,27 @@ their call’s `proposed_cost_usd`, so the cap does not under-count them. Off by
 default: the sum is unchanged. `started_at_proposed=True` counts the calls under
 way so too, as in [`credit_cap()`](#enlace_metering.policy.credit_cap); a call belongs to the moment it began, so let
 `window` be longer than the longest call.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]
+
+### enlace_metering.policy.total_cap(usd_per_period, `*`, period='month')
+
+Deny everybody once all that everybody spent in the current calendar `period`
+reaches `usd_per_period`: the most that this ledger lets in, by the prices and
+estimates it is given. (Set a limit at the provider too, if it has one.)
+
+Give it to the ledger, not to a route: `UsageLedger(store, overall=total_cap(50))`.
+There it is checked and the call written as one step, whoever calls; as a route’s
+policy, the calls of two people could pass it together. Calls under way count at
+their estimate, and one whose cost is not known at the most it can have cost, also
+once it was written off. A person’s own cap counts the same way only with
+`lower_bound_at_proposed=True`: without it, somebody whose calls keep breaking off
+pays little, and can use this up for everybody. The refusal says nothing of what
+others spent.
+
+It needs a [`UsageLedger`](enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger), which lists all its rows for
+each call: give it `remember_settled=True`.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](#enlace_metering.policy.GateRequest)], [`Decision`](#enlace_metering.policy.Decision)]

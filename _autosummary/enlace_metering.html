@@ -53,7 +53,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="enlace_metering.fuel" href="enlace_metering.fuel.html" />
+    <link rel="next" title="enlace_metering.admission" href="enlace_metering.admission.html" />
     <link rel="prev" title="API reference" href="../api.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -306,6 +306,7 @@
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1 current active has-children"><a aria-current="page" class="current reference internal" href="#">enlace_metering</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="enlace_metering.admission.html">enlace_metering.admission</a></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_metering.fuel.html">enlace_metering.fuel</a></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_metering.ledger.html">enlace_metering.ledger</a></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_metering.policy.html">enlace_metering.policy</a></li>
@@ -389,6 +390,8 @@ research + sources are in the README):</p>
 over any <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code> (a <code class="docutils literal notranslate"><span class="pre">dol</span></code> store in prod → grows to blob storage untouched).</p></li>
 <li><p><code class="xref py py-mod docutils literal notranslate"><span class="pre">middleware</span></code> — the FastMCP glue (needs the <code class="docutils literal notranslate"><span class="pre">[mcp]</span></code> extra) tying
 identity → gate → write-ahead ledger, fail-closed.</p></li>
+<li><p><a class="reference internal" href="enlace_metering.admission.html#module-enlace_metering.admission" title="enlace_metering.admission"><code class="xref py py-mod docutils literal notranslate"><span class="pre">admission</span></code></a> — the two steps of any route that spends: let a call
+in, and close its row.</p></li>
 <li><p><a class="reference internal" href="enlace_metering.fuel.html#module-enlace_metering.fuel" title="enlace_metering.fuel"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fuel</span></code></a> — model calls sold as credits: an ASGI endpoint speaking
 the public wire <code class="docutils literal notranslate"><span class="pre">fuel/1</span></code>, gated and recorded by the two above. No dependency.</p></li>
 </ul>
@@ -396,20 +399,21 @@ the public wire <code class="docutils literal notranslate"><span class="pre">fue
 so <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">enlace_metering</span></code> never requires <code class="docutils literal notranslate"><span class="pre">fastmcp</span></code>.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_metering.Decision">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">Decision</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">allow</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reason</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remaining_usd</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">call_too_large</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">no_credit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/policy.html#Decision"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.Decision" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">Decision</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">allow</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reason</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remaining_usd</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">call_too_large</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">no_credit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">closed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/policy.html#Decision"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.Decision" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>A gate outcome. <code class="docutils literal notranslate"><span class="pre">allow</span></code> is the verdict; <code class="docutils literal notranslate"><span class="pre">reason</span></code> is a human-facing
 explanation (surfaced to the caller on denial, and useful as a remaining-budget
 note on approval). <code class="docutils literal notranslate"><span class="pre">remaining_usd</span></code> is set by cap policies when meaningful,
-<code class="docutils literal notranslate"><span class="pre">call_too_large</span></code> by one that will refuse this call whenever it is made, and
-<code class="docutils literal notranslate"><span class="pre">no_credit</span></code> by one that will refuse it until credit is bought.</p>
+<code class="docutils literal notranslate"><span class="pre">call_too_large</span></code> by one that will refuse this call whenever it is made,
+<code class="docutils literal notranslate"><span class="pre">no_credit</span></code> by one that will refuse it until credit is bought, and <code class="docutils literal notranslate"><span class="pre">closed</span></code> by
+one that refuses everybody (<a class="reference internal" href="#enlace_metering.only_while" title="enlace_metering.only_while"><code class="xref py py-func docutils literal notranslate"><span class="pre">only_while()</span></code></a>).</p>
 <dl class="field-list simple">
 </dl>
 </dd></dl>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_metering.GateRequest">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">GateRequest</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">principal</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ledger</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">now</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">proposed_cost_usd</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tool</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">origin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/policy.html#GateRequest"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.GateRequest" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">GateRequest</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">principal</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ledger</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">now</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">proposed_cost_usd</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tool</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">origin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">groups</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">frozenset({})</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/policy.html#GateRequest"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.GateRequest" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Everything a policy needs to decide one call.</p>
 <p><code class="docutils literal notranslate"><span class="pre">ledger</span></code> is the usage read-side (<a class="reference internal" href="#enlace_metering.UsageQuery" title="enlace_metering.UsageQuery"><code class="xref py py-class docutils literal notranslate"><span class="pre">UsageQuery</span></code></a>); <code class="docutils literal notranslate"><span class="pre">now</span></code> is injected
@@ -417,7 +421,8 @@ note on approval). <code class="docutils literal notranslate"><span class="pre">
 is this call’s <em>estimated</em> cost when the host can estimate it (else <code class="docutils literal notranslate"><span class="pre">None</span></code> — the
 gate then blocks on already-accumulated usage, the “you’ve hit your limit” model);
 <code class="docutils literal notranslate"><span class="pre">tool</span></code> is the operation name (for logging / per-tool policies); <code class="docutils literal notranslate"><span class="pre">origin</span></code> is the
-page the call comes from, where there is one (<a class="reference internal" href="#enlace_metering.per_page" title="enlace_metering.per_page"><code class="xref py py-func docutils literal notranslate"><span class="pre">per_page()</span></code></a>).</p>
+page the call comes from, where there is one (<a class="reference internal" href="#enlace_metering.per_page" title="enlace_metering.per_page"><code class="xref py py-func docutils literal notranslate"><span class="pre">per_page()</span></code></a>); <code class="docutils literal notranslate"><span class="pre">groups</span></code> are the
+names of the groups that the host puts this person in (<a class="reference internal" href="#enlace_metering.per_group" title="enlace_metering.per_group"><code class="xref py py-func docutils literal notranslate"><span class="pre">per_group()</span></code></a>).</p>
 <dl class="field-list simple">
 </dl>
 </dd></dl>
@@ -437,7 +442,12 @@ of <code class="xref py py-class docutils literal notranslate"><span class="pre"
 <code class="docutils literal notranslate"><span class="pre">max_output_tokens</span></code>, which the credit was checked for. It refuses with
 <code class="xref py py-class docutils literal notranslate"><span class="pre">FuelRefused</span></code>; any other error is <code class="docutils literal notranslate"><span class="pre">failed</span></code>, its words kept here. An
 error before any text or <code class="docutils literal notranslate"><span class="pre">Usage</span></code> costs the person nothing: if your provider
-bills you for such a call, yield its <code class="docutils literal notranslate"><span class="pre">Usage</span></code> before you raise.</p></li>
+bills you for such a call, yield its <code class="docutils literal notranslate"><span class="pre">Usage</span></code> before you raise. A cap over
+what may have been spent (<a class="reference internal" href="enlace_metering.policy.html#enlace_metering.policy.total_cap" title="enlace_metering.policy.total_cap"><code class="xref py py-func docutils literal notranslate"><span class="pre">total_cap()</span></code></a>) counts
+such an error at the most the call can cost, but one that says the provider
+did no work at nothing: raise <code class="docutils literal notranslate"><span class="pre">FuelRefused(&quot;busy&quot;)</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;rate_limit&quot;</span></code>
+then. One request for each call: an SDK that tries again by itself is billed
+for each, so turn that off.</p></li>
 <li><p><strong>price</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference internal" href="enlace_metering.fuel.html#enlace_metering.fuel.Usage" title="enlace_metering.fuel.Usage"><code class="xref py py-class docutils literal notranslate"><span class="pre">Usage</span></code></a>], <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a>]</span>) – <code class="docutils literal notranslate"><span class="pre">(model,</span> <span class="pre">Usage)</span> <span class="pre">-&gt;</span> <span class="pre">USD</span></code>. It must not fall when either count grows.</p></li>
 <li><p><strong>models</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Sequence" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Sequence</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span>) – the models a page may name; the first is used for any other name.</p></li>
 <li><p><strong>policy</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference internal" href="enlace_metering.policy.html#enlace_metering.policy.GateRequest" title="enlace_metering.policy.GateRequest"><code class="xref py py-class docutils literal notranslate"><span class="pre">GateRequest</span></code></a>], <a class="reference internal" href="enlace_metering.policy.html#enlace_metering.policy.Decision" title="enlace_metering.policy.Decision"><code class="xref py py-class docutils literal notranslate"><span class="pre">Decision</span></code></a>]]</span>) – a <a class="reference internal" href="enlace_metering.policy.html#enlace_metering.policy.GatePolicy" title="enlace_metering.policy.GatePolicy"><code class="xref py py-data docutils literal notranslate"><span class="pre">GatePolicy</span></code></a> over the most the call can
@@ -461,7 +471,7 @@ times too many for English; your model’s own tokenizer is closer.</p></li>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_metering.UsageLedger">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">UsageLedger</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remember_settled</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">keys_under</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/ledger.html#UsageLedger"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.UsageLedger" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">UsageLedger</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remember_settled</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">keys_under</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">overall</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/ledger.html#UsageLedger"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.UsageLedger" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Append/overwrite usage ledger over an injected <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">record</span></code> writes one entry keyed <code class="docutils literal notranslate"><span class="pre">{principal}/{month}/{id}.json</span></code>; the metering
@@ -483,6 +493,14 @@ that can do so without going through everybody’s: <code class="docutils litera
 that changes the keys may pass on the listing of the store inside it, whose keys are
 others, and rows that are not seen are not counted: so it is never looked for on the
 store, and the first <code class="docutils literal notranslate"><span class="pre">record</span></code> raises when the listing does not have its row.</p>
+<p><code class="docutils literal notranslate"><span class="pre">overall</span></code> is a policy that every call on this ledger is held to, whoever makes it
+and by whichever route, beside the policy of the route:
+<code class="docutils literal notranslate"><span class="pre">UsageLedger(store,</span> <span class="pre">overall=total_cap(50))</span></code>. It is given here, once, so that no
+route can forget it. <a class="reference internal" href="enlace_metering.admission.html#module-enlace_metering.admission" title="enlace_metering.admission"><code class="xref py py-mod docutils literal notranslate"><span class="pre">admission</span></code></a> asks it, for the calls that
+come through this object: another ledger over the same store has none unless you
+give it one, and two store objects over the same files do not wait for each other.
+It is asked with the whole store held, so it must not wait for a person’s rows
+(<a class="reference internal" href="enlace_metering.fuel.html#enlace_metering.fuel.settle_abandoned" title="enlace_metering.fuel.settle_abandoned"><code class="xref py py-func docutils literal notranslate"><span class="pre">settle_abandoned</span></code></a> does), nor hang.</p>
 <dl class="field-list simple">
 </dl>
 <dl class="py method">
@@ -492,6 +510,21 @@ store, and the first <code class="docutils literal notranslate"><span class="pre
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_metering.UsageLedger.spend_of_all_since">
+<span class="sig-name descname"><span class="pre">spend_of_all_since</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">since</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">lower_bound_at_proposed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">started_at_proposed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/ledger.html#UsageLedger.spend_of_all_since"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.UsageLedger.spend_of_all_since" title="Link to this definition">#</a></dt>
+<dd><p>What <a class="reference internal" href="#enlace_metering.UsageLedger.spend_since" title="enlace_metering.UsageLedger.spend_since"><code class="xref py py-meth docutils literal notranslate"><span class="pre">spend_since()</span></code></a> says, of everybody together. One difference: with
+<code class="docutils literal notranslate"><span class="pre">lower_bound_at_proposed</span></code> a call that was written off still counts at its
+estimate, since the provider may have billed it.</p>
+<p>It lists the names of all rows, and reads those since <em>since</em>: give the ledger
+<code class="docutils literal notranslate"><span class="pre">remember_settled=True</span></code> to read each settled one once.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -507,7 +540,9 @@ counts at <code class="docutils literal notranslate"><span class="pre">max(recor
 finite <code class="docutils literal notranslate"><span class="pre">proposed_cost_usd</span></code> estimate, unless it was written off
 (<a class="reference internal" href="enlace_metering.fuel.html#enlace_metering.fuel.settle_abandoned" title="enlace_metering.fuel.settle_abandoned"><code class="xref py py-func docutils literal notranslate"><span class="pre">settle_abandoned()</span></code></a>). With <code class="docutils literal notranslate"><span class="pre">started_at_proposed=True</span></code> so does
 a call under way (<code class="docutils literal notranslate"><span class="pre">status</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;started&quot;</span></code>), whose row has no cost yet. An
-estimate below nothing counts as nothing. With <code class="docutils literal notranslate"><span class="pre">origin</span></code>, only calls made from
+estimate below nothing counts as nothing. A row that says what it can have cost
+at most, now that it has ended (<code class="docutils literal notranslate"><span class="pre">most_cost_usd</span></code>), counts at that instead of at
+its estimate. With <code class="docutils literal notranslate"><span class="pre">origin</span></code>, only calls made from
 that page’s origin count. The defaults leave the sum unchanged.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
@@ -603,14 +638,15 @@ process was killed stays under way until
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_metering.fuel_app">
-<span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">fuel_app</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">handler</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">origins</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">principal_of</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">signed_in_user&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_body</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">262144</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">body_s</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30.0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/fuel.html#fuel_app"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.fuel_app" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">fuel_app</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">handler</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">origins</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">principal_of</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">signed_in_user&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">groups_of</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">signed_in_groups&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_body</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">262144</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">body_s</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30.0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/fuel.html#fuel_app"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.fuel_app" title="Link to this definition">#</a></dt>
 <dd><p>The ASGI app that speaks <code class="docutils literal notranslate"><span class="pre">fuel/1</span></code> for <em>handler</em>: <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/hello</span></code>, <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/complete</span></code>.</p>
 <p><em>origins</em> are the pages that may call (<code class="docutils literal notranslate"><span class="pre">https://apps.example.com</span></code>). <code class="docutils literal notranslate"><span class="pre">complete</span></code>
 needs one of them in its <code class="docutils literal notranslate"><span class="pre">Origin</span></code> and a JSON body, so no other page can spend a
 signed-in person’s credit; there is no way to allow every page. <em>principal_of</em> tells
 who is calling from the ASGI scope (default: enlace_auth’s signed-in account); nobody
-is a 401. A body longer than <em>max_body</em> bytes, or not there after <em>body_s</em> seconds, is
-refused. Whatever goes wrong inside is answered with a code of the wire, and only the
+is a 401. <em>groups_of</em> tells the same way which groups they are in, at every call; when
+it cannot, the call is refused. A body longer than <em>max_body</em> bytes, or not there
+after <em>body_s</em> seconds, is refused. Whatever goes wrong inside is answered with a code of the wire, and only the
 kind of the error is logged.</p>
 <dl class="field-list simple">
 </dl>
@@ -618,10 +654,31 @@ kind of the error is logged.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_metering.mk_fuel_proxy">
-<span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">mk_fuel_proxy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">origins</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">principal_of</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">signed_in_user&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_body</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">262144</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">body_s</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">**metered</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/fuel.html#mk_fuel_proxy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.mk_fuel_proxy" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">mk_fuel_proxy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">origins</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">principal_of</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">signed_in_user&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">groups_of</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">signed_in_groups&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_body</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">262144</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">body_s</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">**metered</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/fuel.html#mk_fuel_proxy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.mk_fuel_proxy" title="Link to this definition">#</a></dt>
 <dd><p>The <code class="docutils literal notranslate"><span class="pre">fuel/1</span></code> endpoint that sells a model’s answers: <a class="reference internal" href="#enlace_metering.fuel_app" title="enlace_metering.fuel_app"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuel_app()</span></code></a> over a
 <a class="reference internal" href="#enlace_metering.MeteredModel" title="enlace_metering.MeteredModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">MeteredModel</span></code></a> (<em>metered</em>: its arguments).</p>
 <dl class="field-list simple">
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_metering.only_while">
+<span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">only_while</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">is_on</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/policy.html#only_while"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.only_while" title="Link to this definition">#</a></dt>
+<dd><p>A switch: allow only while <code class="docutils literal notranslate"><span class="pre">is_on()</span></code> answers exactly <code class="docutils literal notranslate"><span class="pre">True</span></code>.</p>
+<p>An error, <code class="docutils literal notranslate"><span class="pre">None</span></code> or any other answer is off. So let it look for something that says
+<em>serve</em>, not for something that says <em>stop</em>: <code class="docutils literal notranslate"><span class="pre">only_while(Path(&quot;serving&quot;).exists)</span></code>
+is off when the file, its folder or its disk is gone. To stop every route at once,
+give it to the ledger: <code class="docutils literal notranslate"><span class="pre">UsageLedger(store,</span> <span class="pre">overall=require_all(only_while(is_on),</span>
+<span class="pre">total_cap(50)))</span></code>. It is asked for each call, and must answer at once: others wait
+for it. A call that is under way goes on to its end.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">only_while</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="kc">True</span><span class="p">)(</span><span class="kc">None</span><span class="p">)</span><span class="o">.</span><span class="n">allow</span><span class="p">,</span> <span class="n">only_while</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="s2">"yes"</span><span class="p">)(</span><span class="kc">None</span><span class="p">)</span><span class="o">.</span><span class="n">allow</span>
+<span class="go">(True, False)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference internal" href="enlace_metering.policy.html#enlace_metering.policy.GateRequest" title="enlace_metering.policy.GateRequest"><code class="xref py py-class docutils literal notranslate"><span class="pre">GateRequest</span></code></a>], <a class="reference internal" href="enlace_metering.policy.html#enlace_metering.policy.Decision" title="enlace_metering.policy.Decision"><code class="xref py py-class docutils literal notranslate"><span class="pre">Decision</span></code></a>]</span></p>
+</dd>
 </dl>
 </dd></dl>
 
@@ -632,6 +689,29 @@ kind of the error is logged.</p>
 <p>Needs <code class="docutils literal notranslate"><span class="pre">proposed_cost_usd</span></code> (the host must estimate); a call with no estimate is
 allowed (nothing to compare). Pair with a period cap via <a class="reference internal" href="#enlace_metering.require_all" title="enlace_metering.require_all"><code class="xref py py-func docutils literal notranslate"><span class="pre">require_all()</span></code></a> to
 bound both the per-call blast radius and the cumulative spend.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference internal" href="enlace_metering.policy.html#enlace_metering.policy.GateRequest" title="enlace_metering.policy.GateRequest"><code class="xref py py-class docutils literal notranslate"><span class="pre">GateRequest</span></code></a>], <a class="reference internal" href="enlace_metering.policy.html#enlace_metering.policy.Decision" title="enlace_metering.policy.Decision"><code class="xref py py-class docutils literal notranslate"><span class="pre">Decision</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_metering.per_group">
+<span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">per_group</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">policies</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">default</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/policy.html#per_group"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.per_group" title="Link to this definition">#</a></dt>
+<dd><p>Route by the groups that the host puts a person in: <code class="docutils literal notranslate"><span class="pre">{group:</span> <span class="pre">policy,</span> <span class="pre">...}</span></code>.</p>
+<p>The <strong>first</strong> group of <em>policies</em> that the person is in decides, so write the most
+generous one first. Each person is held to it alone: it is no budget that a group
+shares. <code class="docutils literal notranslate"><span class="pre">default</span></code> handles a person in none of them; without one, they are
+<strong>denied</strong>, and so is everybody when nothing says who is in which group.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">policy</span> <span class="o">=</span> <span class="n">per_group</span><span class="p">({</span><span class="s2">"staff"</span><span class="p">:</span> <span class="n">unlimited</span><span class="p">(),</span> <span class="s2">"friends"</span><span class="p">:</span> <span class="n">per_call_cap</span><span class="p">(</span><span class="mi">1</span><span class="p">)})</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">def</span><span class="w"> </span><span class="nf">may</span><span class="p">(</span><span class="o">*</span><span class="n">groups</span><span class="p">):</span>
+<span class="gp">... </span>    <span class="n">request</span> <span class="o">=</span> <span class="n">GateRequest</span><span class="p">(</span><span class="s2">"ann"</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="n">groups</span><span class="o">=</span><span class="n">groups</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="k">return</span> <span class="n">policy</span><span class="p">(</span><span class="n">request</span><span class="p">)</span><span class="o">.</span><span class="n">allow</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">may</span><span class="p">(</span><span class="s2">"friends"</span><span class="p">,</span> <span class="s2">"staff"</span><span class="p">),</span> <span class="n">may</span><span class="p">(</span><span class="s2">"friends"</span><span class="p">),</span> <span class="n">may</span><span class="p">(</span><span class="s2">"others"</span><span class="p">),</span> <span class="n">may</span><span class="p">()</span>
+<span class="go">(True, False, False, False)</span>
+</pre></div>
+</div>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference internal" href="enlace_metering.policy.html#enlace_metering.policy.GateRequest" title="enlace_metering.policy.GateRequest"><code class="xref py py-class docutils literal notranslate"><span class="pre">GateRequest</span></code></a>], <a class="reference internal" href="enlace_metering.policy.html#enlace_metering.policy.Decision" title="enlace_metering.policy.Decision"><code class="xref py py-class docutils literal notranslate"><span class="pre">Decision</span></code></a>]</span></p>
@@ -778,7 +858,8 @@ escape its ledger prefix. Identity is case-insensitive (enlace_auth mints
 <span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">settle_abandoned</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ledger</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">older_than</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tools</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">('fuel.complete'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">now</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">&lt;lambda&gt;&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/fuel.html#settle_abandoned"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.settle_abandoned" title="Link to this definition">#</a></dt>
 <dd><p>Settle at nothing the calls that a process left at their highest price when it was
 killed, and say how many.</p>
-<p>Nobody knows what they used, and the person did not end them. <em>older_than</em>: longer
+<p>Nobody knows what they used, and the person did not end them. (A cap over everybody,
+<a class="reference internal" href="enlace_metering.policy.html#enlace_metering.policy.total_cap" title="enlace_metering.policy.total_cap"><code class="xref py py-func docutils literal notranslate"><span class="pre">total_cap()</span></code></a>, goes on counting them.) <em>older_than</em>: longer
 than any call can last, or one that still runs is settled too. <em>tools</em>: whose calls,
 by the <code class="docutils literal notranslate"><span class="pre">tool</span></code> of their rows; name your MCP tools too when <a class="reference internal" href="#enlace_metering.prepaid_balance" title="enlace_metering.prepaid_balance"><code class="xref py py-func docutils literal notranslate"><span class="pre">prepaid_balance()</span></code></a>
 or a cap with <code class="docutils literal notranslate"><span class="pre">started_at_proposed</span></code> counts them. Run it when the server starts, or
@@ -801,6 +882,29 @@ now and then.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="enlace_metering.total_cap">
+<span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">total_cap</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">usd_per_period</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'month'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/policy.html#total_cap"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.total_cap" title="Link to this definition">#</a></dt>
+<dd><p>Deny everybody once all that everybody spent in the current calendar <code class="docutils literal notranslate"><span class="pre">period</span></code>
+reaches <code class="docutils literal notranslate"><span class="pre">usd_per_period</span></code>: the most that this ledger lets in, by the prices and
+estimates it is given. (Set a limit at the provider too, if it has one.)</p>
+<p>Give it to the ledger, not to a route: <code class="docutils literal notranslate"><span class="pre">UsageLedger(store,</span> <span class="pre">overall=total_cap(50))</span></code>.
+There it is checked and the call written as one step, whoever calls; as a route’s
+policy, the calls of two people could pass it together. Calls under way count at
+their estimate, and one whose cost is not known at the most it can have cost, also
+once it was written off. A person’s own cap counts the same way only with
+<code class="docutils literal notranslate"><span class="pre">lower_bound_at_proposed=True</span></code>: without it, somebody whose calls keep breaking off
+pays little, and can use this up for everybody. The refusal says nothing of what
+others spent.</p>
+<p>It needs a <a class="reference internal" href="enlace_metering.ledger.html#enlace_metering.ledger.UsageLedger" title="enlace_metering.ledger.UsageLedger"><code class="xref py py-class docutils literal notranslate"><span class="pre">UsageLedger</span></code></a>, which lists all its rows for
+each call: give it <code class="docutils literal notranslate"><span class="pre">remember_settled=True</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference internal" href="enlace_metering.policy.html#enlace_metering.policy.GateRequest" title="enlace_metering.policy.GateRequest"><code class="xref py py-class docutils literal notranslate"><span class="pre">GateRequest</span></code></a>], <a class="reference internal" href="enlace_metering.policy.html#enlace_metering.policy.Decision" title="enlace_metering.policy.Decision"><code class="xref py py-class docutils literal notranslate"><span class="pre">Decision</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="enlace_metering.unlimited">
 <span class="sig-prename descclassname"><span class="pre">enlace_metering.</span></span><span class="sig-name descname"><span class="pre">unlimited</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/policy.html#unlimited"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.unlimited" title="Link to this definition">#</a></dt>
 <dd><p>Always allow — the meter still records, but nothing is gated (e.g. the owner).</p>
@@ -814,13 +918,16 @@ now and then.</p>
 <p class="rubric">Modules</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="enlace_metering.fuel.html#module-enlace_metering.fuel" title="enlace_metering.fuel"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fuel</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="enlace_metering.admission.html#module-enlace_metering.admission" title="enlace_metering.admission"><code class="xref py py-obj docutils literal notranslate"><span class="pre">admission</span></code></a></p></td>
+<td><p>Letting a call in, and closing its row: what every route that spends has in common.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="enlace_metering.fuel.html#module-enlace_metering.fuel" title="enlace_metering.fuel"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fuel</span></code></a></p></td>
 <td><p>Model calls sold as credits: the public wire <code class="docutils literal notranslate"><span class="pre">fuel/1</span></code> over the ledger and the gate.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="enlace_metering.ledger.html#module-enlace_metering.ledger" title="enlace_metering.ledger"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ledger</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="enlace_metering.ledger.html#module-enlace_metering.ledger" title="enlace_metering.ledger"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ledger</span></code></a></p></td>
 <td><p>Durable usage ledger — the <em>recording</em> half of metering.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="enlace_metering.policy.html#module-enlace_metering.policy" title="enlace_metering.policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">policy</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="enlace_metering.policy.html#module-enlace_metering.policy" title="enlace_metering.policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">policy</span></code></a></p></td>
 <td><p>Access-gating policies — the <em>enforcement</em> half of metering (deny before spend).</p></td>
 </tr>
 </tbody>
@@ -848,11 +955,11 @@ now and then.</p>
       </div>
     </a>
     <a class="right-next"
-       href="enlace_metering.fuel.html"
+       href="enlace_metering.admission.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">enlace_metering.fuel</p>
+        <p class="prev-next-title">enlace_metering.admission</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
@@ -880,6 +987,7 @@ now and then.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.MeteredModel"><code class="docutils literal notranslate"><span class="pre">MeteredModel</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.UsageLedger"><code class="docutils literal notranslate"><span class="pre">UsageLedger</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.UsageLedger.count_since"><code class="docutils literal notranslate"><span class="pre">UsageLedger.count_since()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.UsageLedger.spend_of_all_since"><code class="docutils literal notranslate"><span class="pre">UsageLedger.spend_of_all_since()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.UsageLedger.spend_since"><code class="docutils literal notranslate"><span class="pre">UsageLedger.spend_since()</span></code></a></li>
 </ul>
 </li>
@@ -889,7 +997,9 @@ now and then.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.credit_cap"><code class="docutils literal notranslate"><span class="pre">credit_cap()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.fuel_app"><code class="docutils literal notranslate"><span class="pre">fuel_app()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.mk_fuel_proxy"><code class="docutils literal notranslate"><span class="pre">mk_fuel_proxy()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.only_while"><code class="docutils literal notranslate"><span class="pre">only_while()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.per_call_cap"><code class="docutils literal notranslate"><span class="pre">per_call_cap()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.per_group"><code class="docutils literal notranslate"><span class="pre">per_group()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.per_page"><code class="docutils literal notranslate"><span class="pre">per_page()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.per_principal"><code class="docutils literal notranslate"><span class="pre">per_principal()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.prepaid_balance"><code class="docutils literal notranslate"><span class="pre">prepaid_balance()</span></code></a></li>
@@ -899,6 +1009,7 @@ now and then.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.safe_key_component"><code class="docutils literal notranslate"><span class="pre">safe_key_component()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.safe_principal"><code class="docutils literal notranslate"><span class="pre">safe_principal()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.settle_abandoned"><code class="docutils literal notranslate"><span class="pre">settle_abandoned()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.total_cap"><code class="docutils literal notranslate"><span class="pre">total_cap()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.unlimited"><code class="docutils literal notranslate"><span class="pre">unlimited()</span></code></a></li>
 </ul>
   </nav></div>

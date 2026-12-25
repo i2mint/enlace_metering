@@ -1,4 +1,4 @@
-> built 2026-12-25 21:26 UTC from 781d5ef (main) · enlace_metering 0.0.1. Details: build_info.json
+> built 2026-12-25 21:46 UTC from 8cbacb9 (main) · enlace_metering 0.0.1. Details: build_info.json
 
 # index.html.md
 
@@ -44,6 +44,8 @@ mw = MeteringMiddleware(
 | **Record** — what did it cost?           | `ledger`               | `UsageLedger` over a `MutableMapping`         |
 | **Glue** — identity + gate + write-ahead | `middleware` (`[mcp]`) | a FastMCP `Middleware`                        |
 
+A route of your own that spends uses the same two steps as these: `admission.admit` (ask, then write the row) and `admission.settle`.
+
 The gate runs **before** the ledger sees the event — enforcement is a distinct layer from billing. The core (`policy` + `ledger`) is **dependency-free** and unit-testable against a `dict`; only the middleware needs `fastmcp`.
 
 ## Policies (the strategy library)
@@ -58,6 +60,8 @@ All are constructors returning a `GatePolicy`; compose with `require_all` / `per
 - `rolling_window_calls(n, window=timedelta(minutes=10))` — N calls per sliding window per principal, counted in the shared ledger so it holds across processes (rate limit for free tools).
 - `balance_gate(get_balance)` — true prepaid credits: deny when a host-managed balance can’t cover the call.
 - `per_principal({email: policy}, default=…)` — tiered plans (owner unlimited, others capped).
+- `per_group({"staff": policy, "friends": policy}, default=…)` — by the groups that the host’s login puts a person in. The first one named that they are in decides, so write the most generous first; each person is held to it alone. In none, and no `default`: refused.
+- `total_cap(usd, period="month")` and `only_while(is_on)` — over everybody, given to the ledger: see [One limit over everybody]().
 - `per_page(policy)` — *policy* for each page’s origin by itself, so that one site cannot use up what a person has for all of them: `require_all(balance_gate(left), per_page(credit_cap(1, period="day")))`.
 - `require_all(*policies)` — AND / most-restrictive (first denial wins).
 
@@ -71,6 +75,42 @@ A tool that runs has no cost yet, and an agent sends calls in parallel: thirty c
 - **It holds within one process**, for all that share one store object. Several processes on one ledger can each let a call through at the same moment.
 - A tool that calls another metered tool needs room for both estimates.
 - A killed server leaves its calls under way. `settle_abandoned(ledger, older_than=timedelta(hours=1), tools=["render"])` at start, and now and then, writes them off, at nothing, though the provider may have billed them; `older_than` must be longer than any call can last, and only the `tools` you name are looked at.
+
+### One limit over everybody, and a switch
+
+A key that many people use needs a cap over all of them. It is given to the ledger, once, and holds for every call that is let in through that ledger object:
+
+```python
+from pathlib import Path
+
+serving = Path("/srv/ai/serving")                    # serve while this file is there
+ledger = em.UsageLedger(
+    store,
+    remember_settled=True,
+    overall=em.require_all(em.only_while(serving.exists), em.total_cap(50, period="month")),
+)
+limits = em.per_group({
+    "staff": em.credit_cap(20, lower_bound_at_proposed=True),
+    "friends": em.credit_cap(2, lower_bound_at_proposed=True),    # see "one person" below
+})
+# em.mk_fuel_proxy(ledger=ledger, policy=limits, …)
+```
+
+| Question                                      | Answer                                                                                                                                                                                                                                                                                                                        |
+|-----------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What does `total_cap` count?                  | what everybody spent, calls under way at the most they can cost, and a call whose usage was not told to the end at the most it *can have* cost, though the person pays only for what was seen. So let `call_model` yield its `Usage` last                                                                                     |
+| Can one person use it up for everybody?       | yes, up to their own cap, so give each one. With `lower_bound_at_proposed=True` that cap counts broken-off calls as the common one does; without it, somebody who keeps closing answers early pays little, and closes the service. A provider that keeps failing uses it up too: a [`rolling_window_calls`]() slows that down |
+| And a call that the provider refused?         | nothing, when `call_model` raises `FuelRefused("busy")`, `"rate_limit"` or another that says no work was done. Any other error before the first word, `declined` too, counts at the most, since nobody knows                                                                                                                  |
+| And calls that a killed server left?          | the person no longer pays for them after `settle_abandoned`; the common cap goes on counting them                                                                                                                                                                                                                             |
+| Can the calls of two people pass it together? | not within one process: the check and the first record are one step for the whole store                                                                                                                                                                                                                                       |
+| When is the switch off?                       | whenever `is_on()` gives anything but `True`, an error too. Then no call starts and a page is told `busy`; calls under way go on to their end. Restart the server to cut them                                                                                                                                                 |
+| What if one row cannot be read?               | nobody is served until it is mended: a sum that skips a row is no cap. The log names the row                                                                                                                                                                                                                                  |
+| How long does it take?                        | it lists all rows for each call and each hello: with 10,000 of them in files, 0.04 s, and 0.3 s the first time after a start (with `remember_settled=True`)                                                                                                                                                                   |
+| MCP tools?                                    | `MeteringMiddleware` refuses such a ledger, since it would not ask it. Tools that spend on the same key are outside this cap and this switch: give them a store, a cap and a switch of their own, and leave them room in the budget                                                                                           |
+| May rows be removed?                          | not those of the current period: the sum falls by them                                                                                                                                                                                                                                                                        |
+| Is it the most I can be billed?               | it is the most that is let in, by your `price` and your estimates, by months of UTC, in one process. Set a limit at the provider too                                                                                                                                                                                          |
+
+A person’s own cap is one sum over all pages they use; `per_page` is the exception. The groups are those of `groups_of(scope)`, by default the ones enlace_auth found; when they cannot be told, the call is refused.
 
 ## Sell model calls to a web page: a `fuel/1` endpoint
 
@@ -196,23 +236,26 @@ research + sources are in the README):
   over any `MutableMapping` (a `dol` store in prod → grows to blob storage untouched).
 - `middleware` — the FastMCP glue (needs the `[mcp]` extra) tying
   identity → gate → write-ahead ledger, fail-closed.
+- [`admission`](_autosummary/enlace_metering.admission.html.md#module-enlace_metering.admission) — the two steps of any route that spends: let a call
+  in, and close its row.
 - [`fuel`](_autosummary/enlace_metering.fuel.html.md#module-enlace_metering.fuel) — model calls sold as credits: an ASGI endpoint speaking
   the public wire `fuel/1`, gated and recorded by the two above. No dependency.
 
 The core (policy + ledger) is **dependency-free**; the middleware is imported lazily,
 so `import enlace_metering` never requires `fastmcp`.
 
-### *class* enlace_metering.Decision(allow, reason='', remaining_usd=None, call_too_large=False, no_credit=False)
+### *class* enlace_metering.Decision(allow, reason='', remaining_usd=None, call_too_large=False, no_credit=False, closed=False)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 A gate outcome. `allow` is the verdict; `reason` is a human-facing
 explanation (surfaced to the caller on denial, and useful as a remaining-budget
 note on approval). `remaining_usd` is set by cap policies when meaningful,
-`call_too_large` by one that will refuse this call whenever it is made, and
-`no_credit` by one that will refuse it until credit is bought.
+`call_too_large` by one that will refuse this call whenever it is made,
+`no_credit` by one that will refuse it until credit is bought, and `closed` by
+one that refuses everybody ([`only_while()`](_autosummary/enlace_metering.html.md#enlace_metering.only_while)).
 
-### *class* enlace_metering.GateRequest(principal, ledger, now, proposed_cost_usd=None, tool=None, origin=None)
+### *class* enlace_metering.GateRequest(principal, ledger, now, proposed_cost_usd=None, tool=None, origin=None, groups=frozenset({}))
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -223,7 +266,8 @@ Everything a policy needs to decide one call.
 is this call’s *estimated* cost when the host can estimate it (else `None` — the
 gate then blocks on already-accumulated usage, the “you’ve hit your limit” model);
 `tool` is the operation name (for logging / per-tool policies); `origin` is the
-page the call comes from, where there is one ([`per_page()`](_autosummary/enlace_metering.html.md#enlace_metering.per_page)).
+page the call comes from, where there is one ([`per_page()`](_autosummary/enlace_metering.html.md#enlace_metering.per_page)); `groups` are the
+names of the groups that the host puts this person in ([`per_group()`](_autosummary/enlace_metering.html.md#enlace_metering.per_group)).
 
 ### *class* enlace_metering.MeteredModel(\*, ledger, call_model, price, models, policy=None, balance=None, credits_per_usd=None, label='Credits', max_output_tokens=1024, silence_s=120.0, at_once=4, count_tokens=<function most_tokens>, now=<function MeteredModel.<lambda>>)
 
@@ -239,7 +283,12 @@ A `FuelHandler` that sells *call_model*’s answers against the ledger.
     `max_output_tokens`, which the credit was checked for. It refuses with
     `FuelRefused`; any other error is `failed`, its words kept here. An
     error before any text or `Usage` costs the person nothing: if your provider
-    bills you for such a call, yield its `Usage` before you raise.
+    bills you for such a call, yield its `Usage` before you raise. A cap over
+    what may have been spent ([`total_cap()`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.total_cap)) counts
+    such an error at the most the call can cost, but one that says the provider
+    did no work at nothing: raise `FuelRefused("busy")` or `"rate_limit"`
+    then. One request for each call: an SDK that tries again by itself is billed
+    for each, so turn that off.
   * **price** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Usage`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Usage)], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – `(model, Usage) -> USD`. It must not fall when either count grows.
   * **models** ([`Sequence`](https://docs.python.org/3/library/typing.html#typing.Sequence)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – the models a page may name; the first is used for any other name.
   * **policy** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]]) – a [`GatePolicy`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GatePolicy) over the most the call can
@@ -257,7 +306,7 @@ A `FuelHandler` that sells *call_model*’s answers against the ledger.
     times too many for English; your model’s own tokenizer is closer.
   * **now** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[], [`datetime`](https://docs.python.org/3/library/datetime.html#datetime.datetime)]) – the clock.
 
-### *class* enlace_metering.UsageLedger(store, remember_settled=False, keys_under=None)
+### *class* enlace_metering.UsageLedger(store, remember_settled=False, keys_under=None, overall=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -285,12 +334,33 @@ that changes the keys may pass on the listing of the store inside it, whose keys
 others, and rows that are not seen are not counted: so it is never looked for on the
 store, and the first `record` raises when the listing does not have its row.
 
+`overall` is a policy that every call on this ledger is held to, whoever makes it
+and by whichever route, beside the policy of the route:
+`UsageLedger(store, overall=total_cap(50))`. It is given here, once, so that no
+route can forget it. [`admission`](_autosummary/enlace_metering.admission.html.md#module-enlace_metering.admission) asks it, for the calls that
+come through this object: another ledger over the same store has none unless you
+give it one, and two store objects over the same files do not wait for each other.
+It is asked with the whole store held, so it must not wait for a person’s rows
+([`settle_abandoned`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.settle_abandoned) does), nor hang.
+
 #### count_since(principal, since, `*`, origin=None)
 
 Number of the principal’s entries at/after `since` (from `origin`).
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
+
+#### spend_of_all_since(since, `*`, lower_bound_at_proposed=False, started_at_proposed=False)
+
+What [`spend_since()`](_autosummary/enlace_metering.html.md#enlace_metering.UsageLedger.spend_since) says, of everybody together. One difference: with
+`lower_bound_at_proposed` a call that was written off still counts at its
+estimate, since the provider may have billed it.
+
+It lists the names of all rows, and reads those since *since*: give the ledger
+`remember_settled=True` to read each settled one once.
+
+* **Return type:**
+  [`float`](https://docs.python.org/3/builtins/functions.html#float)
 
 #### spend_since(principal, since, `*`, lower_bound_at_proposed=False, started_at_proposed=False, origin=None)
 
@@ -303,7 +373,9 @@ counts at `max(recorded cost, proposed_cost_usd)` when the call carried a
 finite `proposed_cost_usd` estimate, unless it was written off
 ([`settle_abandoned()`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.settle_abandoned)). With `started_at_proposed=True` so does
 a call under way (`status` is `"started"`), whose row has no cost yet. An
-estimate below nothing counts as nothing. With `origin`, only calls made from
+estimate below nothing counts as nothing. A row that says what it can have cost
+at most, now that it has ended (`most_cost_usd`), counts at that instead of at
+its estimate. With `origin`, only calls made from
 that page’s origin count. The defaults leave the sum unchanged.
 
 * **Return type:**
@@ -387,7 +459,7 @@ True
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
-### enlace_metering.fuel_app(handler, \*, origins, principal_of=<function signed_in_user>, max_body=262144, body_s=30.0)
+### enlace_metering.fuel_app(handler, \*, origins, principal_of=<function signed_in_user>, groups_of=<function signed_in_groups>, max_body=262144, body_s=30.0)
 
 The ASGI app that speaks `fuel/1` for *handler*: `GET /hello`, `POST /complete`.
 
@@ -395,14 +467,34 @@ The ASGI app that speaks `fuel/1` for *handler*: `GET /hello`, `POST /complete`.
 needs one of them in its `Origin` and a JSON body, so no other page can spend a
 signed-in person’s credit; there is no way to allow every page. *principal_of* tells
 who is calling from the ASGI scope (default: enlace_auth’s signed-in account); nobody
-is a 401. A body longer than *max_body* bytes, or not there after *body_s* seconds, is
-refused. Whatever goes wrong inside is answered with a code of the wire, and only the
+is a 401. *groups_of* tells the same way which groups they are in, at every call; when
+it cannot, the call is refused. A body longer than *max_body* bytes, or not there
+after *body_s* seconds, is refused. Whatever goes wrong inside is answered with a code of the wire, and only the
 kind of the error is logged.
 
-### enlace_metering.mk_fuel_proxy(\*, origins, principal_of=<function signed_in_user>, max_body=262144, body_s=30.0, \*\*metered)
+### enlace_metering.mk_fuel_proxy(\*, origins, principal_of=<function signed_in_user>, groups_of=<function signed_in_groups>, max_body=262144, body_s=30.0, \*\*metered)
 
 The `fuel/1` endpoint that sells a model’s answers: [`fuel_app()`](_autosummary/enlace_metering.html.md#enlace_metering.fuel_app) over a
 [`MeteredModel`](_autosummary/enlace_metering.html.md#enlace_metering.MeteredModel) (*metered*: its arguments).
+
+### enlace_metering.only_while(is_on)
+
+A switch: allow only while `is_on()` answers exactly `True`.
+
+An error, `None` or any other answer is off. So let it look for something that says
+*serve*, not for something that says *stop*: `only_while(Path("serving").exists)`
+is off when the file, its folder or its disk is gone. To stop every route at once,
+give it to the ledger: `UsageLedger(store, overall=require_all(only_while(is_on),
+total_cap(50)))`. It is asked for each call, and must answer at once: others wait
+for it. A call that is under way goes on to its end.
+
+```pycon
+>>> only_while(lambda: True)(None).allow, only_while(lambda: "yes")(None).allow
+(True, False)
+```
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
 ### enlace_metering.per_call_cap(usd)
 
@@ -411,6 +503,27 @@ Deny a single call whose *estimated* cost exceeds `usd`.
 Needs `proposed_cost_usd` (the host must estimate); a call with no estimate is
 allowed (nothing to compare). Pair with a period cap via [`require_all()`](_autosummary/enlace_metering.html.md#enlace_metering.require_all) to
 bound both the per-call blast radius and the cumulative spend.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
+
+### enlace_metering.per_group(policies, `*`, default=None)
+
+Route by the groups that the host puts a person in: `{group: policy, ...}`.
+
+The **first** group of *policies* that the person is in decides, so write the most
+generous one first. Each person is held to it alone: it is no budget that a group
+shares. `default` handles a person in none of them; without one, they are
+**denied**, and so is everybody when nothing says who is in which group.
+
+```pycon
+>>> policy = per_group({"staff": unlimited(), "friends": per_call_cap(1)})
+>>> def may(*groups):
+...     request = GateRequest("ann", None, None, 2.0, groups=groups)
+...     return policy(request).allow
+>>> may("friends", "staff"), may("friends"), may("others"), may()
+(True, False, False, False)
+```
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
@@ -533,7 +646,8 @@ escape its ledger prefix. Identity is case-insensitive (enlace_auth mints
 Settle at nothing the calls that a process left at their highest price when it was
 killed, and say how many.
 
-Nobody knows what they used, and the person did not end them. *older_than*: longer
+Nobody knows what they used, and the person did not end them. (A cap over everybody,
+[`total_cap()`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.total_cap), goes on counting them.) *older_than*: longer
 than any call can last, or one that still runs is settled too. *tools*: whose calls,
 by the `tool` of their rows; name your MCP tools too when [`prepaid_balance()`](_autosummary/enlace_metering.html.md#enlace_metering.prepaid_balance)
 or a cap with `started_at_proposed` counts them. Run it when the server starts, or
@@ -553,6 +667,27 @@ now and then.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
+### enlace_metering.total_cap(usd_per_period, `*`, period='month')
+
+Deny everybody once all that everybody spent in the current calendar `period`
+reaches `usd_per_period`: the most that this ledger lets in, by the prices and
+estimates it is given. (Set a limit at the provider too, if it has one.)
+
+Give it to the ledger, not to a route: `UsageLedger(store, overall=total_cap(50))`.
+There it is checked and the call written as one step, whoever calls; as a route’s
+policy, the calls of two people could pass it together. Calls under way count at
+their estimate, and one whose cost is not known at the most it can have cost, also
+once it was written off. A person’s own cap counts the same way only with
+`lower_bound_at_proposed=True`: without it, somebody whose calls keep breaking off
+pays little, and can use this up for everybody. The refusal says nothing of what
+others spent.
+
+It needs a [`UsageLedger`](_autosummary/enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger), which lists all its rows for
+each call: give it `remember_settled=True`.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
+
 ### enlace_metering.unlimited()
 
 Always allow — the meter still records, but nothing is gated (e.g. the owner).
@@ -562,10 +697,88 @@ Always allow — the meter still records, but nothing is gated (e.g. the owner).
 
 ### Modules
 
-| [`fuel`](_autosummary/enlace_metering.fuel.html.md#module-enlace_metering.fuel)     | Model calls sold as credits: the public wire `fuel/1` over the ledger and the gate.   |
-|---------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|
-| [`ledger`](_autosummary/enlace_metering.ledger.html.md#module-enlace_metering.ledger) | Durable usage ledger — the *recording* half of metering.                              |
-| [`policy`](_autosummary/enlace_metering.policy.html.md#module-enlace_metering.policy) | Access-gating policies — the *enforcement* half of metering (deny before spend).      |
+| [`admission`](_autosummary/enlace_metering.admission.html.md#module-enlace_metering.admission)   | Letting a call in, and closing its row: what every route that spends has in common.   |
+|-----------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|
+| [`fuel`](_autosummary/enlace_metering.fuel.html.md#module-enlace_metering.fuel)             | Model calls sold as credits: the public wire `fuel/1` over the ledger and the gate.   |
+| [`ledger`](_autosummary/enlace_metering.ledger.html.md#module-enlace_metering.ledger)         | Durable usage ledger — the *recording* half of metering.                              |
+| [`policy`](_autosummary/enlace_metering.policy.html.md#module-enlace_metering.policy)         | Access-gating policies — the *enforcement* half of metering (deny before spend).      |
+
+
+# _autosummary/enlace_metering.admission.html.md
+
+# enlace_metering.admission
+
+Letting a call in, and closing its row: what every route that spends has in common.
+
+[`admit()`](_autosummary/enlace_metering.admission.html.md#enlace_metering.admission.admit) asks the policy and writes the call’s row, at the most it can cost, as one
+step; [`settle()`](_autosummary/enlace_metering.admission.html.md#enlace_metering.admission.settle) replaces that row with what became of the call. Neither knows what
+the call is: a prompt, a chat, or a slice of time. They speak of rows and dollars.
+
+Two locks, always in this order: the one on the person’s rows, for what the policy asks
+about that person; then, when the ledger has an `overall` policy, the one on the whole
+store, for that policy and the writing. So the calls of two people cannot pass a cap over
+everybody together, and nobody waits for the balance of somebody else.
+
+Both wait for their locks: from a worker thread only, never on an event loop.
+
+### Functions
+
+| [`admit`](_autosummary/enlace_metering.admission.html.md#enlace_metering.admission.admit)(ledger, policy, row, \*, now[, groups])   | Write *row* as a call that starts, if *policy* and the ledger's `overall` allow it, and give it back as written; else raise [`NotAdmitted`](_autosummary/enlace_metering.admission.html.md#enlace_metering.admission.NotAdmitted).   |
+|--------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`settle`](_autosummary/enlace_metering.admission.html.md#enlace_metering.admission.settle)(ledger, row, fields)                     | Replace *row* by itself with *fields*: how the call ended, and its `cost_usd`.                                                                                                              |
+
+### Exceptions
+
+| [`NotAdmitted`](_autosummary/enlace_metering.admission.html.md#enlace_metering.admission.NotAdmitted)(decision)   | A call that a policy refused, with its *decision*.   |
+|--------------------------------------------------------------------------|------------------------------------------------------|
+
+### *exception* enlace_metering.admission.NotAdmitted(decision)
+
+Bases: [`Exception`](https://docs.python.org/3/builtins/exceptions.html#Exception)
+
+A call that a policy refused, with its *decision*.
+
+### enlace_metering.admission.admit(ledger, policy, row, `*`, now, groups=frozenset({}))
+
+Write *row* as a call that starts, if *policy* and the ledger’s `overall` allow
+it, and give it back as written; else raise [`NotAdmitted`](_autosummary/enlace_metering.admission.html.md#enlace_metering.admission.NotAdmitted).
+
+*row* is a ledger entry whose `proposed_cost_usd` is the most the call can cost. It
+is written at that cost. Whatever goes wrong on the way is raised, and nothing may run
+then: a call that cannot be written down is not made.
+
+```pycon
+>>> from datetime import timezone
+>>> from enlace_metering.policy import credit_cap, total_cap
+>>> now = datetime(2026, 1, 2, tzinfo=timezone.utc)
+>>> ledger = UsageLedger({}, overall=total_cap(5))
+>>> def call(who, n):
+...     return {"principal": who, "month": "2026-01", "id": n, "tool": "chat",
+...             "ts": now.isoformat(), "proposed_cost_usd": 3.0}
+>>> row = admit(ledger, credit_cap(4), call("ann", "1"), now=now)
+>>> row["status"], row["cost_usd"]
+('started', 3.0)
+>>> admit(ledger, credit_cap(4), call("bob", "2"), now=now)
+Traceback (most recent call last):
+  ...
+enlace_metering.admission.NotAdmitted: the monthly limit of this service is reached
+>>> _ = settle(ledger, row, {"status": "done", "cost_usd": 0.5})
+>>> _ = admit(ledger, credit_cap(4), call("bob", "2"), now=now)
+```
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### enlace_metering.admission.settle(ledger, row, fields)
+
+Replace *row* by itself with *fields*: how the call ended, and its `cost_usd`.
+
+When nobody can tell the cost to the last cent, say so (`cost_is_lower_bound`), and
+the most it can have been (`most_cost_usd`), which a cap over everybody counts.
+What is no amount is not written: the row then stays as it was, at the most.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
 
 # _autosummary/enlace_metering.fuel.html.md
@@ -617,9 +830,8 @@ do, makes that exact for the prompt. What a model did and nobody told, thinking 
 first word say, is not seen and not paid.
 
 **Limits.** The check and the first row are one step for each person within a process (a
-lock); several processes sharing a store can each let one call through at the same moment,
-and so can calls of different people for a policy that adds up everybody’s spending. The
-store must replace a row in one step: a row half written, and left so, refuses that
+lock), and for everybody together when the ledger has an `overall` policy; several
+processes sharing a store can each let one call through at the same moment. The store must replace a row in one step: a row half written, and left so, refuses that
 person’s later calls. Pictures, tools and history are not part of `fuel/1`.
 
 Dependency-free: plain ASGI, for any server that runs asyncio.
@@ -630,6 +842,7 @@ Dependency-free: plain ASGI, for any server that runs asyncio.
 |--------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
 | [`REFUSALS`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.REFUSALS)    | What each refusal code is as an HTTP status, before a stream starts, and the one sentence that goes with it. |
 | [`PrincipalOf`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.PrincipalOf) | `None` when nobody is signed in.                                                                             |
+| [`GroupsOf`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.GroupsOf)    | The groups that the request's account is in, given its ASGI scope.                                           |
 | [`CallModel`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.CallModel)   | pieces of text, and [`Usage`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Usage) whenever it is known.             |
 | [`Price`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Price)       | What a call costs, in USD, given the model and what was used.                                                |
 
@@ -642,13 +855,14 @@ Dependency-free: plain ASGI, for any server that runs asyncio.
 | [`parse_ask`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.parse_ask)(body)                                 | The `complete` body as an [`Ask`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Ask); a [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError) says what is wrong.                              |
 | [`prepaid_balance`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.prepaid_balance)(ledger, granted)                | What is left of the USD *granted* to a principal once the ledger's rows are paid.                                                                                                                                |
 | [`settle_abandoned`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.settle_abandoned)(ledger, \*, older_than[, ...]) | Settle at nothing the calls that a process left at their highest price when it was killed, and say how many.                                                                                                     |
+| [`signed_in_groups`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.signed_in_groups)(scope)                         | The groups that enlace_auth's gate put beside the account (`request.state.user_groups`), for [`per_group()`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_group).                      |
 | [`signed_in_user`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.signed_in_user)(scope)                           | The account enlace_auth's gate found for this request (`request.state.user_id`).                                                                                                                                 |
 
 ### Classes
 
 | [`Ask`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Ask)(prompt[, system, model, max_output_tokens])   | One `complete` request, its fields checked.                                                                          |
 |----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
-| [`Caller`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Caller)(principal[, origin])                       | Who is asking: the signed-in *principal*, on a page of *origin*.                                                     |
+| [`Caller`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Caller)(principal[, origin, groups])               | Who is asking: the signed-in *principal*, on a page of *origin*, in *groups*.                                        |
 | [`Finish`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Finish)([reason, metadata])                        | The end of an answer: what the wire's `finish` event says.                                                           |
 | [`FuelHandler`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.FuelHandler)(\*args, \*\*kwargs)                   | What [`fuel_app()`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.fuel_app) needs behind it.                                    |
 | [`MeteredModel`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.MeteredModel)(\*, ledger, call_model, price, ...)  | A [`FuelHandler`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.FuelHandler) that sells *call_model*'s answers against the ledger. |
@@ -674,11 +888,11 @@ pieces of text, and [`Usage`](_autosummary/enlace_metering.fuel.html.md#enlace_m
 
 alias of `Callable`[[[`Ask`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Ask)], [`AsyncIterator`](https://docs.python.org/3/library/typing.html#typing.AsyncIterator)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`Usage`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Usage)]]
 
-### *class* enlace_metering.fuel.Caller(principal, origin=None)
+### *class* enlace_metering.fuel.Caller(principal, origin=None, groups=frozenset({}))
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
-Who is asking: the signed-in *principal*, on a page of *origin*.
+Who is asking: the signed-in *principal*, on a page of *origin*, in *groups*.
 
 ### enlace_metering.fuel.FUEL_WIRE *= 'fuel/1'*
 
@@ -722,6 +936,12 @@ A call that is not answered, with the wire’s *code* (one of [`REFUSALS`](_auto
 (402, 'failed')
 ```
 
+### enlace_metering.fuel.GroupsOf
+
+The groups that the request’s account is in, given its ASGI scope.
+
+alias of `Callable`[[[`Mapping`](https://docs.python.org/3/library/typing.html#typing.Mapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]], [`Iterable`](https://docs.python.org/3/library/typing.html#typing.Iterable)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)] | [`None`](https://docs.python.org/3/builtins/constants.html#None) | [`Awaitable`](https://docs.python.org/3/library/typing.html#typing.Awaitable)[[`Iterable`](https://docs.python.org/3/library/typing.html#typing.Iterable)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)]]
+
 ### *class* enlace_metering.fuel.MeteredModel(\*, ledger, call_model, price, models, policy=None, balance=None, credits_per_usd=None, label='Credits', max_output_tokens=1024, silence_s=120.0, at_once=4, count_tokens=<function most_tokens>, now=<function MeteredModel.<lambda>>)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
@@ -736,7 +956,12 @@ A [`FuelHandler`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel
     `max_output_tokens`, which the credit was checked for. It refuses with
     [`FuelRefused`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.FuelRefused); any other error is `failed`, its words kept here. An
     error before any text or `Usage` costs the person nothing: if your provider
-    bills you for such a call, yield its `Usage` before you raise.
+    bills you for such a call, yield its `Usage` before you raise. A cap over
+    what may have been spent ([`total_cap()`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.total_cap)) counts
+    such an error at the most the call can cost, but one that says the provider
+    did no work at nothing: raise `FuelRefused("busy")` or `"rate_limit"`
+    then. One request for each call: an SDK that tries again by itself is billed
+    for each, so turn that off.
   * **price** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Usage`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.Usage)], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – `(model, Usage) -> USD`. It must not fall when either count grows.
   * **models** ([`Sequence`](https://docs.python.org/3/library/typing.html#typing.Sequence)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – the models a page may name; the first is used for any other name.
   * **policy** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]]) – a [`GatePolicy`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GatePolicy) over the most the call can
@@ -784,7 +1009,7 @@ one counts, and a text that comes after it is counted on top. *finish_reason* is
 One that thinks before it speaks should say it as it goes: nothing else tells what a
 call that is given up had used by then.
 
-### enlace_metering.fuel.fuel_app(handler, \*, origins, principal_of=<function signed_in_user>, max_body=262144, body_s=30.0)
+### enlace_metering.fuel.fuel_app(handler, \*, origins, principal_of=<function signed_in_user>, groups_of=<function signed_in_groups>, max_body=262144, body_s=30.0)
 
 The ASGI app that speaks `fuel/1` for *handler*: `GET /hello`, `POST /complete`.
 
@@ -792,11 +1017,12 @@ The ASGI app that speaks `fuel/1` for *handler*: `GET /hello`, `POST /complete`.
 needs one of them in its `Origin` and a JSON body, so no other page can spend a
 signed-in person’s credit; there is no way to allow every page. *principal_of* tells
 who is calling from the ASGI scope (default: enlace_auth’s signed-in account); nobody
-is a 401. A body longer than *max_body* bytes, or not there after *body_s* seconds, is
-refused. Whatever goes wrong inside is answered with a code of the wire, and only the
+is a 401. *groups_of* tells the same way which groups they are in, at every call; when
+it cannot, the call is refused. A body longer than *max_body* bytes, or not there
+after *body_s* seconds, is refused. Whatever goes wrong inside is answered with a code of the wire, and only the
 kind of the error is logged.
 
-### enlace_metering.fuel.mk_fuel_proxy(\*, origins, principal_of=<function signed_in_user>, max_body=262144, body_s=30.0, \*\*metered)
+### enlace_metering.fuel.mk_fuel_proxy(\*, origins, principal_of=<function signed_in_user>, groups_of=<function signed_in_groups>, max_body=262144, body_s=30.0, \*\*metered)
 
 The `fuel/1` endpoint that sells a model’s answers: [`fuel_app()`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.fuel_app) over a
 [`MeteredModel`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.MeteredModel) (*metered*: its arguments).
@@ -859,7 +1085,8 @@ rows are read each time: with thousands of them, give the ledger
 Settle at nothing the calls that a process left at their highest price when it was
 killed, and say how many.
 
-Nobody knows what they used, and the person did not end them. *older_than*: longer
+Nobody knows what they used, and the person did not end them. (A cap over everybody,
+[`total_cap()`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.total_cap), goes on counting them.) *older_than*: longer
 than any call can last, or one that still runs is settled too. *tools*: whose calls,
 by the `tool` of their rows; name your MCP tools too when [`prepaid_balance()`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.prepaid_balance)
 or a cap with `started_at_proposed` counts them. Run it when the server starts, or
@@ -878,6 +1105,19 @@ now and then.
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
+
+### enlace_metering.fuel.signed_in_groups(scope)
+
+The groups that enlace_auth’s gate put beside the account
+(`request.state.user_groups`), for [`per_group()`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_group).
+
+```pycon
+>>> signed_in_groups({"state": {"user_groups": {"staff"}}}), signed_in_groups({})
+({'staff'}, ())
+```
+
+* **Return type:**
+  [`Iterable`](https://docs.python.org/3/library/typing.html#typing.Iterable)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 ### enlace_metering.fuel.signed_in_user(scope)
 
@@ -925,7 +1165,7 @@ a hostile identity nor a hostile operation name can escape the ledger prefix.
 | [`UsageLedger`](_autosummary/enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger)(store[, remember_settled, ...])   | Append/overwrite usage ledger over an injected `MutableMapping`.   |
 |------------------------------------------------------------------------------------------------|--------------------------------------------------------------------|
 
-### *class* enlace_metering.ledger.UsageLedger(store, remember_settled=False, keys_under=None)
+### *class* enlace_metering.ledger.UsageLedger(store, remember_settled=False, keys_under=None, overall=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -953,12 +1193,33 @@ that changes the keys may pass on the listing of the store inside it, whose keys
 others, and rows that are not seen are not counted: so it is never looked for on the
 store, and the first `record` raises when the listing does not have its row.
 
+`overall` is a policy that every call on this ledger is held to, whoever makes it
+and by whichever route, beside the policy of the route:
+`UsageLedger(store, overall=total_cap(50))`. It is given here, once, so that no
+route can forget it. [`admission`](_autosummary/enlace_metering.admission.html.md#module-enlace_metering.admission) asks it, for the calls that
+come through this object: another ledger over the same store has none unless you
+give it one, and two store objects over the same files do not wait for each other.
+It is asked with the whole store held, so it must not wait for a person’s rows
+([`settle_abandoned`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.settle_abandoned) does), nor hang.
+
 #### count_since(principal, since, `*`, origin=None)
 
 Number of the principal’s entries at/after `since` (from `origin`).
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
+
+#### spend_of_all_since(since, `*`, lower_bound_at_proposed=False, started_at_proposed=False)
+
+What [`spend_since()`](_autosummary/enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger.spend_since) says, of everybody together. One difference: with
+`lower_bound_at_proposed` a call that was written off still counts at its
+estimate, since the provider may have billed it.
+
+It lists the names of all rows, and reads those since *since*: give the ledger
+`remember_settled=True` to read each settled one once.
+
+* **Return type:**
+  [`float`](https://docs.python.org/3/builtins/functions.html#float)
 
 #### spend_since(principal, since, `*`, lower_bound_at_proposed=False, started_at_proposed=False, origin=None)
 
@@ -971,7 +1232,9 @@ counts at `max(recorded cost, proposed_cost_usd)` when the call carried a
 finite `proposed_cost_usd` estimate, unless it was written off
 ([`settle_abandoned()`](_autosummary/enlace_metering.fuel.html.md#enlace_metering.fuel.settle_abandoned)). With `started_at_proposed=True` so does
 a call under way (`status` is `"started"`), whose row has no cost yet. An
-estimate below nothing counts as nothing. With `origin`, only calls made from
+estimate below nothing counts as nothing. A row that says what it can have cost
+at most, now that it has ended (`most_cost_usd`), counts at that instead of at
+its estimate. With `origin`, only calls made from
 that page’s origin count. The defaults leave the sum unchanged.
 
 * **Return type:**
@@ -1031,17 +1294,20 @@ tiered plans (e.g. the owner unlimited, everyone else a monthly cap).
 
 ### Functions
 
-| [`unlimited`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.unlimited)()                                   | Always allow — the meter still records, but nothing is gated (e.g. the owner).       |
-|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
-| [`credit_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.credit_cap)(usd_per_period, \*[, period, ...]) | Deny once spend in the current calendar `period` reaches `usd_per_period`.           |
-| [`rolling_window_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.rolling_window_cap)(usd, \*, window[, ...])    | Deny once spend in the trailing `window` reaches `usd`.                              |
-| [`per_call_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_call_cap)(usd)                             | Deny a single call whose *estimated* cost exceeds `usd`.                             |
-| [`call_count_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.call_count_cap)(max_calls, \*[, period])       | Deny once the principal has made `max_calls` in the current calendar `period`.       |
-| [`rolling_window_calls`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.rolling_window_calls)(max_calls, \*, window)   | Deny once the principal has made `max_calls` calls in the trailing `window`.         |
-| [`balance_gate`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.balance_gate)(get_balance)                     | Deny when a principal's prepaid balance can't cover the call.                        |
-| [`per_principal`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_principal)(policies, \*[, default])        | Route to a per-principal policy (tiered plans): `{email: policy, ...}`.              |
-| [`per_page`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_page)(policy)                              | *policy* for each page by itself: it sees only what was used from the page's origin. |
-| [`require_all`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.require_all)(\*policies)                       | Allow only if every policy allows; first denial wins (AND / most-restrictive).       |
+| [`unlimited`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.unlimited)()                                   | Always allow — the meter still records, but nothing is gated (e.g. the owner).                                                                                                      |
+|------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`credit_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.credit_cap)(usd_per_period, \*[, period, ...]) | Deny once spend in the current calendar `period` reaches `usd_per_period`.                                                                                                          |
+| [`rolling_window_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.rolling_window_cap)(usd, \*, window[, ...])    | Deny once spend in the trailing `window` reaches `usd`.                                                                                                                             |
+| [`per_call_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_call_cap)(usd)                             | Deny a single call whose *estimated* cost exceeds `usd`.                                                                                                                            |
+| [`call_count_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.call_count_cap)(max_calls, \*[, period])       | Deny once the principal has made `max_calls` in the current calendar `period`.                                                                                                      |
+| [`rolling_window_calls`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.rolling_window_calls)(max_calls, \*, window)   | Deny once the principal has made `max_calls` calls in the trailing `window`.                                                                                                        |
+| [`balance_gate`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.balance_gate)(get_balance)                     | Deny when a principal's prepaid balance can't cover the call.                                                                                                                       |
+| [`per_principal`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_principal)(policies, \*[, default])        | Route to a per-principal policy (tiered plans): `{email: policy, ...}`.                                                                                                             |
+| [`per_group`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_group)(policies, \*[, default])            | Route by the groups that the host puts a person in: `{group: policy, ...}`.                                                                                                         |
+| [`total_cap`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.total_cap)(usd_per_period, \*[, period])       | Deny everybody once all that everybody spent in the current calendar `period` reaches `usd_per_period`: the most that this ledger lets in, by the prices and estimates it is given. |
+| [`only_while`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.only_while)(is_on)                             | A switch: allow only while `is_on()` answers exactly `True`.                                                                                                                        |
+| [`per_page`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_page)(policy)                              | *policy* for each page by itself: it sees only what was used from the page's origin.                                                                                                |
+| [`require_all`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.require_all)(\*policies)                       | Allow only if every policy allows; first denial wins (AND / most-restrictive).                                                                                                      |
 
 ### Classes
 
@@ -1050,15 +1316,16 @@ tiered plans (e.g. the owner unlimited, everyone else a monthly cap).
 | [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)(allow[, reason, remaining_usd, ...]) | A gate outcome.                                                                |
 | [`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)(principal, ledger, now[, ...])    | Everything a policy needs to decide one call.                                  |
 
-### *class* enlace_metering.policy.Decision(allow, reason='', remaining_usd=None, call_too_large=False, no_credit=False)
+### *class* enlace_metering.policy.Decision(allow, reason='', remaining_usd=None, call_too_large=False, no_credit=False, closed=False)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 A gate outcome. `allow` is the verdict; `reason` is a human-facing
 explanation (surfaced to the caller on denial, and useful as a remaining-budget
 note on approval). `remaining_usd` is set by cap policies when meaningful,
-`call_too_large` by one that will refuse this call whenever it is made, and
-`no_credit` by one that will refuse it until credit is bought.
+`call_too_large` by one that will refuse this call whenever it is made,
+`no_credit` by one that will refuse it until credit is bought, and `closed` by
+one that refuses everybody ([`only_while()`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.only_while)).
 
 ### enlace_metering.policy.GatePolicy
 
@@ -1071,7 +1338,7 @@ principal via [`per_principal()`](_autosummary/enlace_metering.policy.html.md#en
 
 alias of `Callable`[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
-### *class* enlace_metering.policy.GateRequest(principal, ledger, now, proposed_cost_usd=None, tool=None, origin=None)
+### *class* enlace_metering.policy.GateRequest(principal, ledger, now, proposed_cost_usd=None, tool=None, origin=None, groups=frozenset({}))
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -1082,7 +1349,8 @@ Everything a policy needs to decide one call.
 is this call’s *estimated* cost when the host can estimate it (else `None` — the
 gate then blocks on already-accumulated usage, the “you’ve hit your limit” model);
 `tool` is the operation name (for logging / per-tool policies); `origin` is the
-page the call comes from, where there is one ([`per_page()`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_page)).
+page the call comes from, where there is one ([`per_page()`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_page)); `groups` are the
+names of the groups that the host puts this person in ([`per_group()`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.per_group)).
 
 ### *class* enlace_metering.policy.UsageQuery(\*args, \*\*kwargs)
 
@@ -1162,6 +1430,25 @@ True
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
+### enlace_metering.policy.only_while(is_on)
+
+A switch: allow only while `is_on()` answers exactly `True`.
+
+An error, `None` or any other answer is off. So let it look for something that says
+*serve*, not for something that says *stop*: `only_while(Path("serving").exists)`
+is off when the file, its folder or its disk is gone. To stop every route at once,
+give it to the ledger: `UsageLedger(store, overall=require_all(only_while(is_on),
+total_cap(50)))`. It is asked for each call, and must answer at once: others wait
+for it. A call that is under way goes on to its end.
+
+```pycon
+>>> only_while(lambda: True)(None).allow, only_while(lambda: "yes")(None).allow
+(True, False)
+```
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
+
 ### enlace_metering.policy.per_call_cap(usd)
 
 Deny a single call whose *estimated* cost exceeds `usd`.
@@ -1169,6 +1456,27 @@ Deny a single call whose *estimated* cost exceeds `usd`.
 Needs `proposed_cost_usd` (the host must estimate); a call with no estimate is
 allowed (nothing to compare). Pair with a period cap via [`require_all()`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.require_all) to
 bound both the per-call blast radius and the cumulative spend.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
+
+### enlace_metering.policy.per_group(policies, `*`, default=None)
+
+Route by the groups that the host puts a person in: `{group: policy, ...}`.
+
+The **first** group of *policies* that the person is in decides, so write the most
+generous one first. Each person is held to it alone: it is no budget that a group
+shares. `default` handles a person in none of them; without one, they are
+**denied**, and so is everybody when nothing says who is in which group.
+
+```pycon
+>>> policy = per_group({"staff": unlimited(), "friends": per_call_cap(1)})
+>>> def may(*groups):
+...     request = GateRequest("ann", None, None, 2.0, groups=groups)
+...     return policy(request).allow
+>>> may("friends", "staff"), may("friends"), may("others"), may()
+(True, False, False, False)
+```
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
@@ -1239,6 +1547,27 @@ way so too, as in [`credit_cap()`](_autosummary/enlace_metering.policy.html.md#e
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
 
+### enlace_metering.policy.total_cap(usd_per_period, `*`, period='month')
+
+Deny everybody once all that everybody spent in the current calendar `period`
+reaches `usd_per_period`: the most that this ledger lets in, by the prices and
+estimates it is given. (Set a limit at the provider too, if it has one.)
+
+Give it to the ledger, not to a route: `UsageLedger(store, overall=total_cap(50))`.
+There it is checked and the call written as one step, whoever calls; as a route’s
+policy, the calls of two people could pass it together. Calls under way count at
+their estimate, and one whose cost is not known at the most it can have cost, also
+once it was written off. A person’s own cap counts the same way only with
+`lower_bound_at_proposed=True`: without it, somebody whose calls keep breaking off
+pays little, and can use this up for everybody. The refusal says nothing of what
+others spent.
+
+It needs a [`UsageLedger`](_autosummary/enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger), which lists all its rows for
+each call: give it `remember_settled=True`.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](_autosummary/enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
+
 ### enlace_metering.policy.unlimited()
 
 Always allow — the meter still records, but nothing is gated (e.g. the owner).
@@ -1251,7 +1580,7 @@ Always allow — the meter still records, but nothing is gated (e.g. the owner).
 
 # About this build
 
-This documentation was built on **2026-12-25 21:26 UTC** from commit 781d5ef on branch main, for **enlace_metering 0.0.1** (from pyproject.toml).
+This documentation was built on **2026-12-25 21:46 UTC** from commit 8cbacb9 on branch main, for **enlace_metering 0.0.1** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -1260,7 +1589,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                           |
 |---------------------|-------------------------------------------|
-| Commit              | 781d5efab9830816b512a4e197d4470973d86f9f  |
+| Commit              | 8cbacb978afd013fbdec13ead71e2331a562f6c7  |
 | Branch              | main                                      |
 | Tags at this commit | none                                      |
 | Working tree        | clean                                     |
@@ -1271,9 +1600,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | i2mint/enlace_metering                                                        |
-| Run          | 51850198874                                                                   |
+| Run          | 51852457908                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 781d5efab9830816b512a4e197d4470973d86f9f (in the history of the built commit) |
+| Event commit | 8cbacb978afd013fbdec13ead71e2331a562f6c7 (in the history of the built commit) |
 
 ## Tools
 
@@ -1304,7 +1633,7 @@ enlace_metering is not on PyPI.
 
 ```bash
 git clone https://github.com/i2mint/enlace_metering && cd enlace_metering
-git checkout 781d5efab9830816b512a4e197d4470973d86f9f
+git checkout 8cbacb978afd013fbdec13ead71e2331a562f6c7
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

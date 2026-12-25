@@ -714,13 +714,16 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">weakref</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timezone</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">Optional</span>
+
+<span class="n">_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="safe_key_component">
@@ -762,7 +765,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    which in a fail-closed middleware would turn one badly-stamped ledger row into a</span>
 <span class="sd">    hard failure of every subsequent gated call.</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="n">dt</span> <span class="k">if</span> <span class="n">dt</span><span class="o">.</span><span class="n">tzinfo</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">dt</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">tzinfo</span><span class="o">=</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">dt</span><span class="o">.</span><span class="n">tzinfo</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">dt</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">tzinfo</span><span class="o">=</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">dt</span><span class="o">.</span><span class="n">astimezone</span><span class="p">(</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span>  <span class="c1"># rows are filed by the month of UTC</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_money</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]:</span>
@@ -786,7 +791,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_as_utc</span><span class="p">(</span><span class="n">datetime</span><span class="o">.</span><span class="n">fromisoformat</span><span class="p">(</span><span class="n">raw</span><span class="p">))</span>
-    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">OverflowError</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">None</span>
 
 
@@ -799,8 +804,41 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"cost_usd"</span><span class="p">,</span>
     <span class="s2">"cost_is_lower_bound"</span><span class="p">,</span>
     <span class="s2">"proposed_cost_usd"</span><span class="p">,</span>
+    <span class="s2">"most_cost_usd"</span><span class="p">,</span>
     <span class="s2">"origin"</span><span class="p">,</span>
 <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_spend</span><span class="p">(</span>
+    <span class="n">entries</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span>
+    <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">lower_bound_at_proposed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">started_at_proposed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">written_off_too</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The cost of the *entries* at/after *since* (:meth:`UsageLedger.spend_since`)."""</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="mf">0.0</span>
+    <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">:</span>
+        <span class="n">ts</span> <span class="o">=</span> <span class="n">_entry_ts</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">ts</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">ts</span> <span class="o">&lt;</span> <span class="n">since</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">cost</span><span class="p">,</span> <span class="n">most</span> <span class="o">=</span> <span class="n">_money</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cost_usd"</span><span class="p">)),</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">started_at_proposed</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"started"</span><span class="p">:</span>
+            <span class="n">most</span> <span class="o">=</span> <span class="n">_money</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"proposed_cost_usd"</span><span class="p">))</span>
+        <span class="k">elif</span> <span class="p">(</span>
+            <span class="n">lower_bound_at_proposed</span>
+            <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cost_is_lower_bound"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span>
+            <span class="ow">and</span> <span class="p">(</span><span class="n">written_off_too</span> <span class="ow">or</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"error"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">ABANDONED</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="n">most</span> <span class="o">=</span> <span class="n">_money</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"most_cost_usd"</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">most</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">most</span> <span class="o">=</span> <span class="n">_money</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"proposed_cost_usd"</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">most</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">cost</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">most</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="k">if</span> <span class="n">cost</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">max</span><span class="p">(</span><span class="n">cost</span><span class="p">,</span> <span class="n">most</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">cost</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">total</span> <span class="o">+=</span> <span class="n">cost</span>
+    <span class="k">return</span> <span class="n">total</span>
 
 
 <span class="c1">#: Held for a moment, to remember a row only if none was written since it was read.</span>
@@ -834,11 +872,21 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    that changes the keys may pass on the listing of the store inside it, whose keys are</span>
 <span class="sd">    others, and rows that are not seen are not counted: so it is never looked for on the</span>
 <span class="sd">    store, and the first ``record`` raises when the listing does not have its row.</span>
+
+<span class="sd">    ``overall`` is a policy that every call on this ledger is held to, whoever makes it</span>
+<span class="sd">    and by whichever route, beside the policy of the route:</span>
+<span class="sd">    ``UsageLedger(store, overall=total_cap(50))``. It is given here, once, so that no</span>
+<span class="sd">    route can forget it. :mod:`~enlace_metering.admission` asks it, for the calls that</span>
+<span class="sd">    come through this object: another ledger over the same store has none unless you</span>
+<span class="sd">    give it one, and two store objects over the same files do not wait for each other.</span>
+<span class="sd">    It is asked with the whole store held, so it must not wait for a person's rows</span>
+<span class="sd">    (:func:`settle_abandoned &lt;enlace_metering.fuel.settle_abandoned&gt;` does), nor hang.</span>
 <span class="sd">    """</span>
 
     <span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span>
     <span class="n">remember_settled</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">keys_under</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">overall</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="n">Any</span><span class="p">],</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">_settled</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">,</span> <span class="n">init</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="nb">repr</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="n">_last_write</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span>
         <span class="n">default_factory</span><span class="o">=</span><span class="k">lambda</span><span class="p">:</span> <span class="p">[</span><span class="kc">None</span><span class="p">],</span> <span class="n">init</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="nb">repr</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">compare</span><span class="o">=</span><span class="kc">False</span>
@@ -859,11 +907,16 @@ window.runMermaid = runMermaid;</script>
             <span class="k">with</span> <span class="n">_remembering</span><span class="p">:</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_last_write</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="nb">object</span><span class="p">()</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_settled</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">keys_under</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_listing_seen</span><span class="p">:</span>
-            <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">keys_under</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">principal</span><span class="si">}</span><span class="s2">/"</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_listing_seen</span><span class="p">:</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">keys_under</span> <span class="ow">and</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">keys_under</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">principal</span><span class="si">}</span><span class="s2">/"</span><span class="p">):</span>
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                     <span class="sa">f</span><span class="s2">"keys_under does not list </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2">, which was just written: give "</span>
                     <span class="s2">"the listing of this very store, or none"</span>
+                <span class="p">)</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">overall</span> <span class="ow">and</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"the store does not list </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2">, which was just written, so "</span>
+                    <span class="s2">"nothing can be summed over everybody"</span>
                 <span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_listing_seen</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="kc">True</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">key</span>
@@ -908,6 +961,49 @@ window.runMermaid = runMermaid;</script>
             <span class="k">if</span> <span class="n">origin</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"origin"</span><span class="p">)</span> <span class="o">==</span> <span class="n">origin</span><span class="p">:</span>
                 <span class="k">yield</span> <span class="n">entry</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_all_entries</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">since_month</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Yield everybody's entries from *since_month* on. One that cannot be read is</span>
+<span class="sd">        named in the log and stops the sum: a cap that skips a row is no cap."""</span>
+        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">):</span>
+            <span class="n">parts</span> <span class="o">=</span> <span class="n">key</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">3</span> <span class="ow">or</span> <span class="n">parts</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">since_month</span><span class="p">:</span>  <span class="c1"># or no row of a ledger</span>
+                <span class="k">continue</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">entry</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entry</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+                <span class="n">entry</span><span class="o">.</span><span class="n">get</span>  <span class="c1"># a row is a mapping</span>
+            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">:</span>  <span class="c1"># removed since it was listed</span>
+                    <span class="k">continue</span>
+                <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"enlace_metering: cannot read the row </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">parts</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span>
+                <span class="k">raise</span>
+            <span class="k">yield</span> <span class="n">entry</span>
+
+<div class="viewcode-block" id="UsageLedger.spend_of_all_since">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.ledger.html#enlace_metering.UsageLedger.spend_of_all_since">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">spend_of_all_since</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">since</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">lower_bound_at_proposed</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">started_at_proposed</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""What :meth:`spend_since` says, of everybody together. One difference: with</span>
+<span class="sd">        ``lower_bound_at_proposed`` a call that was written off still counts at its</span>
+<span class="sd">        estimate, since the provider may have billed it.</span>
+
+<span class="sd">        It lists the names of all rows, and reads those since *since*: give the ledger</span>
+<span class="sd">        ``remember_settled=True`` to read each settled one once.</span>
+<span class="sd">        """</span>
+        <span class="n">since</span> <span class="o">=</span> <span class="n">_as_utc</span><span class="p">(</span><span class="n">since</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_spend</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_all_entries</span><span class="p">(</span><span class="n">since_month</span><span class="o">=</span><span class="n">since</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s2">"%Y-%m"</span><span class="p">)),</span>
+            <span class="n">since</span><span class="p">,</span>
+            <span class="n">lower_bound_at_proposed</span><span class="o">=</span><span class="n">lower_bound_at_proposed</span><span class="p">,</span>
+            <span class="n">started_at_proposed</span><span class="o">=</span><span class="n">started_at_proposed</span><span class="p">,</span>
+            <span class="n">written_off_too</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="p">)</span></div>
+
+
 <div class="viewcode-block" id="UsageLedger.spend_since">
 <a class="viewcode-back" href="../../_autosummary/enlace_metering.ledger.html#enlace_metering.UsageLedger.spend_since">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">spend_since</span><span class="p">(</span>
@@ -928,31 +1024,21 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        finite ``proposed_cost_usd`` estimate, unless it was written off</span>
 <span class="sd">        (:func:`~enlace_metering.fuel.settle_abandoned`). With ``started_at_proposed=True`` so does</span>
 <span class="sd">        a call under way (``status`` is ``"started"``), whose row has no cost yet. An</span>
-<span class="sd">        estimate below nothing counts as nothing. With ``origin``, only calls made from</span>
+<span class="sd">        estimate below nothing counts as nothing. A row that says what it can have cost</span>
+<span class="sd">        at most, now that it has ended (``most_cost_usd``), counts at that instead of at</span>
+<span class="sd">        its estimate. With ``origin``, only calls made from</span>
 <span class="sd">        that page's origin count. The defaults leave the sum unchanged.</span>
 <span class="sd">        """</span>
         <span class="n">since</span> <span class="o">=</span> <span class="n">_as_utc</span><span class="p">(</span><span class="n">since</span><span class="p">)</span>
-        <span class="n">since_month</span> <span class="o">=</span> <span class="n">since</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s2">"%Y-%m"</span><span class="p">)</span>
-        <span class="n">total</span> <span class="o">=</span> <span class="mf">0.0</span>
-        <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entries_for</span><span class="p">(</span>
-            <span class="n">principal</span><span class="p">,</span> <span class="n">since_month</span><span class="o">=</span><span class="n">since_month</span><span class="p">,</span> <span class="n">origin</span><span class="o">=</span><span class="n">origin</span>
-        <span class="p">):</span>
-            <span class="n">ts</span> <span class="o">=</span> <span class="n">_entry_ts</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">ts</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">ts</span> <span class="o">&gt;=</span> <span class="n">since</span><span class="p">:</span>
-                <span class="n">cost</span> <span class="o">=</span> <span class="n">_money</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cost_usd"</span><span class="p">))</span>
-                <span class="n">unknown</span> <span class="o">=</span> <span class="p">(</span>
-                    <span class="n">lower_bound_at_proposed</span>
-                    <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cost_is_lower_bound"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span>
-                    <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"error"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">ABANDONED</span>  <span class="c1"># written off, at nothing</span>
-                <span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="n">started_at_proposed</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"started"</span><span class="p">)</span>
-                <span class="k">if</span> <span class="n">unknown</span><span class="p">:</span>
-                    <span class="n">proposed</span> <span class="o">=</span> <span class="n">_money</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"proposed_cost_usd"</span><span class="p">))</span>
-                    <span class="k">if</span> <span class="n">proposed</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                        <span class="n">proposed</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">proposed</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
-                        <span class="n">cost</span> <span class="o">=</span> <span class="n">proposed</span> <span class="k">if</span> <span class="n">cost</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">max</span><span class="p">(</span><span class="n">cost</span><span class="p">,</span> <span class="n">proposed</span><span class="p">)</span>
-                <span class="k">if</span> <span class="n">cost</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                    <span class="n">total</span> <span class="o">+=</span> <span class="n">cost</span>
-        <span class="k">return</span> <span class="n">total</span></div>
+        <span class="n">entries</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entries_for</span><span class="p">(</span>
+            <span class="n">principal</span><span class="p">,</span> <span class="n">since_month</span><span class="o">=</span><span class="n">since</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s2">"%Y-%m"</span><span class="p">),</span> <span class="n">origin</span><span class="o">=</span><span class="n">origin</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">_spend</span><span class="p">(</span>
+            <span class="n">entries</span><span class="p">,</span>
+            <span class="n">since</span><span class="p">,</span>
+            <span class="n">lower_bound_at_proposed</span><span class="o">=</span><span class="n">lower_bound_at_proposed</span><span class="p">,</span>
+            <span class="n">started_at_proposed</span><span class="o">=</span><span class="n">started_at_proposed</span><span class="p">,</span>
+        <span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="UsageLedger.count_since">
@@ -987,10 +1073,13 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    this process: with it, a check and the row it lets in are one step, for tools and AI</span>
 <span class="sd">    calls alike. Its holder may need the event loop (a balance that asks an async client),</span>
 <span class="sd">    so never block the loop on it: try, and sleep in between."""</span>
+    <span class="k">return</span> <span class="n">_lock</span><span class="p">(</span><span class="n">ledger</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">principal</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_lock</span><span class="p">(</span><span class="n">ledger</span><span class="p">:</span> <span class="n">UsageLedger</span><span class="p">,</span> <span class="n">whose</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">threading</span><span class="o">.</span><span class="n">RLock</span><span class="p">:</span>
     <span class="n">store</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">ledger</span><span class="p">,</span> <span class="s2">"store"</span><span class="p">,</span> <span class="n">ledger</span><span class="p">)</span>
     <span class="k">with</span> <span class="n">_finding_a_lock</span><span class="p">:</span>
-        <span class="n">key</span> <span class="o">=</span> <span class="nb">id</span><span class="p">(</span><span class="n">store</span><span class="p">),</span> <span class="nb">str</span><span class="p">(</span><span class="n">principal</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
-        <span class="k">return</span> <span class="n">_locks</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">threading</span><span class="o">.</span><span class="n">RLock</span><span class="p">())</span>
+        <span class="k">return</span> <span class="n">_locks</span><span class="o">.</span><span class="n">setdefault</span><span class="p">((</span><span class="nb">id</span><span class="p">(</span><span class="n">store</span><span class="p">),</span> <span class="n">whose</span><span class="p">),</span> <span class="n">threading</span><span class="o">.</span><span class="n">RLock</span><span class="p">())</span>
 
 
 <span class="nd">@contextmanager</span>
@@ -998,6 +1087,19 @@ window.runMermaid = runMermaid;</script>
 <span class="w">    </span><span class="sd">"""Hold :func:`lock_of`, waiting for it: from a worker thread only."""</span>
     <span class="k">with</span> <span class="n">lock_of</span><span class="p">(</span><span class="n">ledger</span><span class="p">,</span> <span class="n">principal</span><span class="p">):</span>
         <span class="k">yield</span>
+
+
+<span class="nd">@contextmanager</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">writing</span><span class="p">(</span><span class="n">ledger</span><span class="p">:</span> <span class="n">UsageLedger</span><span class="p">,</span> <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">""":func:`one_at_a_time`, for whoever writes a row: with an ``overall`` policy, the</span>
+<span class="sd">    whole store is held as well, after the person, so that nobody sums everybody's rows</span>
+<span class="sd">    while one is being replaced."""</span>
+    <span class="k">with</span> <span class="n">one_at_a_time</span><span class="p">(</span><span class="n">ledger</span><span class="p">,</span> <span class="n">principal</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">ledger</span><span class="p">,</span> <span class="s2">"overall"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">yield</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">_lock</span><span class="p">(</span><span class="n">ledger</span><span class="p">,</span> <span class="s2">"/"</span><span class="p">):</span>  <span class="c1"># which no person can be called</span>
+                <span class="k">yield</span>
 </pre></div>
 
                 </article>

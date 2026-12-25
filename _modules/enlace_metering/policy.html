@@ -723,7 +723,9 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">replace</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timedelta</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Protocol</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Collection</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Protocol</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">.ledger</span><span class="w"> </span><span class="kn">import</span> <span class="n">_as_utc</span>
 
 
 <div class="viewcode-block" id="UsageQuery">
@@ -764,8 +766,9 @@ window.runMermaid = runMermaid;</script>
 <span class="w">    </span><span class="sd">"""A gate outcome. ``allow`` is the verdict; ``reason`` is a human-facing</span>
 <span class="sd">    explanation (surfaced to the caller on denial, and useful as a remaining-budget</span>
 <span class="sd">    note on approval). ``remaining_usd`` is set by cap policies when meaningful,</span>
-<span class="sd">    ``call_too_large`` by one that will refuse this call whenever it is made, and</span>
-<span class="sd">    ``no_credit`` by one that will refuse it until credit is bought.</span>
+<span class="sd">    ``call_too_large`` by one that will refuse this call whenever it is made,</span>
+<span class="sd">    ``no_credit`` by one that will refuse it until credit is bought, and ``closed`` by</span>
+<span class="sd">    one that refuses everybody (:func:`only_while`).</span>
 <span class="sd">    """</span>
 
     <span class="n">allow</span><span class="p">:</span> <span class="nb">bool</span>
@@ -773,6 +776,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">remaining_usd</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">call_too_large</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">no_credit</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">closed</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__bool__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>  <span class="c1"># so `if policy(req): ...` reads naturally</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">allow</span></div>
@@ -790,7 +794,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    is this call's *estimated* cost when the host can estimate it (else ``None`` — the</span>
 <span class="sd">    gate then blocks on already-accumulated usage, the "you've hit your limit" model);</span>
 <span class="sd">    ``tool`` is the operation name (for logging / per-tool policies); ``origin`` is the</span>
-<span class="sd">    page the call comes from, where there is one (:func:`per_page`).</span>
+<span class="sd">    page the call comes from, where there is one (:func:`per_page`); ``groups`` are the</span>
+<span class="sd">    names of the groups that the host puts this person in (:func:`per_group`).</span>
 <span class="sd">    """</span>
 
     <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span>
@@ -798,7 +803,12 @@ window.runMermaid = runMermaid;</script>
     <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span>
     <span class="n">proposed_cost_usd</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">tool</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">origin</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span></div>
+    <span class="n">origin</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">groups</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">groups</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>  <span class="c1"># else each letter would be a group</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"groups is a set of names, not one text"</span><span class="p">)</span></div>
 
 
 
@@ -821,6 +831,7 @@ window.runMermaid = runMermaid;</script>
 
 
 <span class="n">_PERIODS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"hour"</span><span class="p">,</span> <span class="s2">"day"</span><span class="p">,</span> <span class="s2">"week"</span><span class="p">,</span> <span class="s2">"month"</span><span class="p">)</span>
+<span class="n">_ADVERBS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"hour"</span><span class="p">:</span> <span class="s2">"hourly"</span><span class="p">,</span> <span class="s2">"day"</span><span class="p">:</span> <span class="s2">"daily"</span><span class="p">,</span> <span class="s2">"week"</span><span class="p">:</span> <span class="s2">"weekly"</span><span class="p">,</span> <span class="s2">"month"</span><span class="p">:</span> <span class="s2">"monthly"</span><span class="p">}</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_period_start</span><span class="p">(</span><span class="n">now</span><span class="p">:</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">period</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">datetime</span><span class="p">:</span>
@@ -832,6 +843,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">period</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_PERIODS</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"period must be one of </span><span class="si">{</span><span class="n">_PERIODS</span><span class="si">}</span><span class="s2">, got </span><span class="si">{</span><span class="n">period</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">now</span> <span class="o">=</span> <span class="n">_as_utc</span><span class="p">(</span><span class="n">now</span><span class="p">)</span>  <span class="c1"># rows are filed by the month of UTC</span>
     <span class="n">midnight</span> <span class="o">=</span> <span class="n">now</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">hour</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">minute</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">second</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">microsecond</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">period</span> <span class="o">==</span> <span class="s2">"hour"</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">now</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">minute</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">second</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">microsecond</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
@@ -1123,6 +1135,113 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="per_group">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.policy.html#enlace_metering.per_group">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">per_group</span><span class="p">(</span>
+    <span class="n">policies</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">GatePolicy</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">default</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">GatePolicy</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GatePolicy</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Route by the groups that the host puts a person in: ``{group: policy, ...}``.</span>
+
+<span class="sd">    The **first** group of *policies* that the person is in decides, so write the most</span>
+<span class="sd">    generous one first. Each person is held to it alone: it is no budget that a group</span>
+<span class="sd">    shares. ``default`` handles a person in none of them; without one, they are</span>
+<span class="sd">    **denied**, and so is everybody when nothing says who is in which group.</span>
+
+<span class="sd">    &gt;&gt;&gt; policy = per_group({"staff": unlimited(), "friends": per_call_cap(1)})</span>
+<span class="sd">    &gt;&gt;&gt; def may(*groups):</span>
+<span class="sd">    ...     request = GateRequest("ann", None, None, 2.0, groups=groups)</span>
+<span class="sd">    ...     return policy(request).allow</span>
+<span class="sd">    &gt;&gt;&gt; may("friends", "staff"), may("friends"), may("others"), may()</span>
+<span class="sd">    (True, False, False, False)</span>
+<span class="sd">    """</span>
+    <span class="n">ordered</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">policies</span><span class="o">.</span><span class="n">items</span><span class="p">())</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">policy</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">GateRequest</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">group</span><span class="p">,</span> <span class="n">chosen</span> <span class="ow">in</span> <span class="n">ordered</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">groups</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">chosen</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">default</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">default</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s2">"no usage policy for any group of this account"</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">policy</span></div>
+
+
+
+<div class="viewcode-block" id="total_cap">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.policy.html#enlace_metering.total_cap">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">total_cap</span><span class="p">(</span><span class="n">usd_per_period</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">period</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"month"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GatePolicy</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Deny everybody once all that everybody spent in the current calendar ``period``</span>
+<span class="sd">    reaches ``usd_per_period``: the most that this ledger lets in, by the prices and</span>
+<span class="sd">    estimates it is given. (Set a limit at the provider too, if it has one.)</span>
+
+<span class="sd">    Give it to the ledger, not to a route: ``UsageLedger(store, overall=total_cap(50))``.</span>
+<span class="sd">    There it is checked and the call written as one step, whoever calls; as a route's</span>
+<span class="sd">    policy, the calls of two people could pass it together. Calls under way count at</span>
+<span class="sd">    their estimate, and one whose cost is not known at the most it can have cost, also</span>
+<span class="sd">    once it was written off. A person's own cap counts the same way only with</span>
+<span class="sd">    ``lower_bound_at_proposed=True``: without it, somebody whose calls keep breaking off</span>
+<span class="sd">    pays little, and can use this up for everybody. The refusal says nothing of what</span>
+<span class="sd">    others spent.</span>
+
+<span class="sd">    It needs a :class:`~enlace_metering.ledger.UsageLedger`, which lists all its rows for</span>
+<span class="sd">    each call: give it ``remember_settled=True``.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">usd_per_period</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"usd_per_period must be &gt;= 0"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">period</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_PERIODS</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"period must be one of </span><span class="si">{</span><span class="n">_PERIODS</span><span class="si">}</span><span class="s2">, got </span><span class="si">{</span><span class="n">period</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">policy</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">GateRequest</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
+        <span class="n">spent</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">ledger</span><span class="o">.</span><span class="n">spend_of_all_since</span><span class="p">(</span>
+            <span class="n">_period_start</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">now</span><span class="p">,</span> <span class="n">period</span><span class="p">),</span>
+            <span class="n">lower_bound_at_proposed</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">started_at_proposed</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">proposed</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">proposed_cost_usd</span> <span class="ow">or</span> <span class="mf">0.0</span>
+        <span class="k">if</span> <span class="n">spent</span> <span class="o">&lt;</span> <span class="n">usd_per_period</span> <span class="ow">and</span> <span class="n">spent</span> <span class="o">+</span> <span class="n">proposed</span> <span class="o">&lt;=</span> <span class="n">usd_per_period</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span>
+                <span class="kc">True</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"within the </span><span class="si">{</span><span class="n">_ADVERBS</span><span class="p">[</span><span class="n">period</span><span class="p">]</span><span class="si">}</span><span class="s2"> limit of this service"</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span>
+            <span class="kc">False</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"the </span><span class="si">{</span><span class="n">_ADVERBS</span><span class="p">[</span><span class="n">period</span><span class="p">]</span><span class="si">}</span><span class="s2"> limit of this service is reached"</span><span class="p">,</span>
+            <span class="n">call_too_large</span><span class="o">=</span><span class="n">proposed</span> <span class="o">&gt;</span> <span class="n">usd_per_period</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">policy</span></div>
+
+
+
+<div class="viewcode-block" id="only_while">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.policy.html#enlace_metering.only_while">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">only_while</span><span class="p">(</span><span class="n">is_on</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">bool</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">GatePolicy</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A switch: allow only while ``is_on()`` answers exactly ``True``.</span>
+
+<span class="sd">    An error, ``None`` or any other answer is off. So let it look for something that says</span>
+<span class="sd">    *serve*, not for something that says *stop*: ``only_while(Path("serving").exists)``</span>
+<span class="sd">    is off when the file, its folder or its disk is gone. To stop every route at once,</span>
+<span class="sd">    give it to the ledger: ``UsageLedger(store, overall=require_all(only_while(is_on),</span>
+<span class="sd">    total_cap(50)))``. It is asked for each call, and must answer at once: others wait</span>
+<span class="sd">    for it. A call that is under way goes on to its end.</span>
+
+<span class="sd">    &gt;&gt;&gt; only_while(lambda: True)(None).allow, only_while(lambda: "yes")(None).allow</span>
+<span class="sd">    (True, False)</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">policy</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">GateRequest</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">on</span> <span class="o">=</span> <span class="n">is_on</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a switch that cannot be read is off</span>
+            <span class="n">on</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">on</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="s2">"the service is on"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s2">"the service is switched off"</span><span class="p">,</span> <span class="n">closed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">policy</span></div>
+
+
+
 <span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">_UsageOfPage</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The usage of a ledger that came from the pages of one origin."""</span>
@@ -1193,6 +1312,9 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"rolling_window_calls"</span><span class="p">,</span>
     <span class="s2">"balance_gate"</span><span class="p">,</span>
     <span class="s2">"per_principal"</span><span class="p">,</span>
+    <span class="s2">"per_group"</span><span class="p">,</span>
+    <span class="s2">"total_cap"</span><span class="p">,</span>
+    <span class="s2">"only_while"</span><span class="p">,</span>
     <span class="s2">"per_page"</span><span class="p">,</span>
     <span class="s2">"require_all"</span><span class="p">,</span>
 <span class="p">]</span>

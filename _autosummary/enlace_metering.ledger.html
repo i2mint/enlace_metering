@@ -306,6 +306,7 @@
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1 current active has-children"><a class="reference internal" href="enlace_metering.html">enlace_metering</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="enlace_metering.admission.html">enlace_metering.admission</a></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_metering.fuel.html">enlace_metering.fuel</a></li>
 <li class="toctree-l2 current active"><a aria-current="page" class="current reference internal" href="#">enlace_metering.ledger</a></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_metering.policy.html">enlace_metering.policy</a></li>
@@ -409,7 +410,7 @@ a hostile identity nor a hostile operation name can escape the ledger prefix.</p
 </div>
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_metering.ledger.UsageLedger">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_metering.ledger.</span></span><span class="sig-name descname"><span class="pre">UsageLedger</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remember_settled</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">keys_under</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/ledger.html#UsageLedger"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.ledger.UsageLedger" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_metering.ledger.</span></span><span class="sig-name descname"><span class="pre">UsageLedger</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remember_settled</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">keys_under</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">overall</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/ledger.html#UsageLedger"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.ledger.UsageLedger" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Append/overwrite usage ledger over an injected <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">record</span></code> writes one entry keyed <code class="docutils literal notranslate"><span class="pre">{principal}/{month}/{id}.json</span></code>; the metering
@@ -431,6 +432,14 @@ that can do so without going through everybody’s: <code class="docutils litera
 that changes the keys may pass on the listing of the store inside it, whose keys are
 others, and rows that are not seen are not counted: so it is never looked for on the
 store, and the first <code class="docutils literal notranslate"><span class="pre">record</span></code> raises when the listing does not have its row.</p>
+<p><code class="docutils literal notranslate"><span class="pre">overall</span></code> is a policy that every call on this ledger is held to, whoever makes it
+and by whichever route, beside the policy of the route:
+<code class="docutils literal notranslate"><span class="pre">UsageLedger(store,</span> <span class="pre">overall=total_cap(50))</span></code>. It is given here, once, so that no
+route can forget it. <a class="reference internal" href="enlace_metering.admission.html#module-enlace_metering.admission" title="enlace_metering.admission"><code class="xref py py-mod docutils literal notranslate"><span class="pre">admission</span></code></a> asks it, for the calls that
+come through this object: another ledger over the same store has none unless you
+give it one, and two store objects over the same files do not wait for each other.
+It is asked with the whole store held, so it must not wait for a person’s rows
+(<a class="reference internal" href="enlace_metering.fuel.html#enlace_metering.fuel.settle_abandoned" title="enlace_metering.fuel.settle_abandoned"><code class="xref py py-func docutils literal notranslate"><span class="pre">settle_abandoned</span></code></a> does), nor hang.</p>
 <dl class="field-list simple">
 </dl>
 <dl class="py method">
@@ -440,6 +449,21 @@ store, and the first <code class="docutils literal notranslate"><span class="pre
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_metering.ledger.UsageLedger.spend_of_all_since">
+<span class="sig-name descname"><span class="pre">spend_of_all_since</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">since</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">lower_bound_at_proposed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">started_at_proposed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_metering/ledger.html#UsageLedger.spend_of_all_since"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_metering.ledger.UsageLedger.spend_of_all_since" title="Link to this definition">#</a></dt>
+<dd><p>What <a class="reference internal" href="#enlace_metering.ledger.UsageLedger.spend_since" title="enlace_metering.ledger.UsageLedger.spend_since"><code class="xref py py-meth docutils literal notranslate"><span class="pre">spend_since()</span></code></a> says, of everybody together. One difference: with
+<code class="docutils literal notranslate"><span class="pre">lower_bound_at_proposed</span></code> a call that was written off still counts at its
+estimate, since the provider may have billed it.</p>
+<p>It lists the names of all rows, and reads those since <em>since</em>: give the ledger
+<code class="docutils literal notranslate"><span class="pre">remember_settled=True</span></code> to read each settled one once.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -455,7 +479,9 @@ counts at <code class="docutils literal notranslate"><span class="pre">max(recor
 finite <code class="docutils literal notranslate"><span class="pre">proposed_cost_usd</span></code> estimate, unless it was written off
 (<a class="reference internal" href="enlace_metering.fuel.html#enlace_metering.fuel.settle_abandoned" title="enlace_metering.fuel.settle_abandoned"><code class="xref py py-func docutils literal notranslate"><span class="pre">settle_abandoned()</span></code></a>). With <code class="docutils literal notranslate"><span class="pre">started_at_proposed=True</span></code> so does
 a call under way (<code class="docutils literal notranslate"><span class="pre">status</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;started&quot;</span></code>), whose row has no cost yet. An
-estimate below nothing counts as nothing. With <code class="docutils literal notranslate"><span class="pre">origin</span></code>, only calls made from
+estimate below nothing counts as nothing. A row that says what it can have cost
+at most, now that it has ended (<code class="docutils literal notranslate"><span class="pre">most_cost_usd</span></code>), counts at that instead of at
+its estimate. With <code class="docutils literal notranslate"><span class="pre">origin</span></code>, only calls made from
 that page’s origin count. The defaults leave the sum unchanged.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
@@ -545,6 +571,7 @@ escape its ledger prefix. Identity is case-insensitive (enlace_auth mints
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.ledger.UsageLedger"><code class="docutils literal notranslate"><span class="pre">UsageLedger</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.ledger.UsageLedger.count_since"><code class="docutils literal notranslate"><span class="pre">UsageLedger.count_since()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.ledger.UsageLedger.spend_of_all_since"><code class="docutils literal notranslate"><span class="pre">UsageLedger.spend_of_all_since()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_metering.ledger.UsageLedger.spend_since"><code class="docutils literal notranslate"><span class="pre">UsageLedger.spend_since()</span></code></a></li>
 </ul>
 </li>

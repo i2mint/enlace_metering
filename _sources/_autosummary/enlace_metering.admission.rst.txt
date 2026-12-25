@@ -1,0 +1,19 @@
+enlace\_metering.admission
+==========================
+
+.. automodule:: enlace_metering.admission
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      admit
+      settle
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      NotAdmitted
+   

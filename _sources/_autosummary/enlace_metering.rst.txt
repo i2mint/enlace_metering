@@ -10,6 +10,7 @@
    :toctree:
    :recursive:
 
+   admission
    fuel
    ledger
    middleware

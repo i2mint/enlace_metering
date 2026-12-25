@@ -24,7 +24,7 @@ a hostile identity nor a hostile operation name can escape the ledger prefix.
 | [`UsageLedger`](#enlace_metering.ledger.UsageLedger)(store[, remember_settled, ...])   | Append/overwrite usage ledger over an injected `MutableMapping`.   |
 |------------------------------------------------------------------------------------------------|--------------------------------------------------------------------|
 
-### *class* enlace_metering.ledger.UsageLedger(store, remember_settled=False, keys_under=None)
+### *class* enlace_metering.ledger.UsageLedger(store, remember_settled=False, keys_under=None, overall=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -52,12 +52,33 @@ that changes the keys may pass on the listing of the store inside it, whose keys
 others, and rows that are not seen are not counted: so it is never looked for on the
 store, and the first `record` raises when the listing does not have its row.
 
+`overall` is a policy that every call on this ledger is held to, whoever makes it
+and by whichever route, beside the policy of the route:
+`UsageLedger(store, overall=total_cap(50))`. It is given here, once, so that no
+route can forget it. [`admission`](enlace_metering.admission.html.md#module-enlace_metering.admission) asks it, for the calls that
+come through this object: another ledger over the same store has none unless you
+give it one, and two store objects over the same files do not wait for each other.
+It is asked with the whole store held, so it must not wait for a person’s rows
+([`settle_abandoned`](enlace_metering.fuel.html.md#enlace_metering.fuel.settle_abandoned) does), nor hang.
+
 #### count_since(principal, since, `*`, origin=None)
 
 Number of the principal’s entries at/after `since` (from `origin`).
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
+
+#### spend_of_all_since(since, `*`, lower_bound_at_proposed=False, started_at_proposed=False)
+
+What [`spend_since()`](#enlace_metering.ledger.UsageLedger.spend_since) says, of everybody together. One difference: with
+`lower_bound_at_proposed` a call that was written off still counts at its
+estimate, since the provider may have billed it.
+
+It lists the names of all rows, and reads those since *since*: give the ledger
+`remember_settled=True` to read each settled one once.
+
+* **Return type:**
+  [`float`](https://docs.python.org/3/builtins/functions.html#float)
 
 #### spend_since(principal, since, `*`, lower_bound_at_proposed=False, started_at_proposed=False, origin=None)
 
@@ -70,7 +91,9 @@ counts at `max(recorded cost, proposed_cost_usd)` when the call carried a
 finite `proposed_cost_usd` estimate, unless it was written off
 ([`settle_abandoned()`](enlace_metering.fuel.html.md#enlace_metering.fuel.settle_abandoned)). With `started_at_proposed=True` so does
 a call under way (`status` is `"started"`), whose row has no cost yet. An
-estimate below nothing counts as nothing. With `origin`, only calls made from
+estimate below nothing counts as nothing. A row that says what it can have cost
+at most, now that it has ended (`most_cost_usd`), counts at that instead of at
+its estimate. With `origin`, only calls made from
 that page’s origin count. The defaults leave the sum unchanged.
 
 * **Return type:**

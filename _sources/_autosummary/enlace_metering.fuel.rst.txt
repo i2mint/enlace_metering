@@ -11,6 +11,7 @@ enlace\_metering.fuel
       FUEL_WIRE
       REFUSALS
       PrincipalOf
+      GroupsOf
       CallModel
       Price
    
@@ -24,6 +25,7 @@ enlace\_metering.fuel
       parse_ask
       prepaid_balance
       settle_abandoned
+      signed_in_groups
       signed_in_user
    
    .. rubric:: Classes
