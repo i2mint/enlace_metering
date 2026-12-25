@@ -63,10 +63,10 @@ Forward-looking gating (deny a call that *would* cross a cap) needs a proposed-c
 
 A tool that runs has no cost yet, and an agent sends calls in parallel: thirty calls of $2 at one time all pass `credit_cap(20)`. With `credit_cap(20, started_at_proposed=True)` ten do. What to know:
 
-- **It goes by your estimate.** Give `estimate_cost` the most a call can cost: when the real cost is higher, the cap is passed by the difference, for each call under way. A call without a usable estimate (also logged as a warning) or outside `metered_tools` counts once it has ended.
+- **It goes by your estimate.** Give `estimate_cost` the most a call can cost: when the real cost is higher, the cap is passed by the difference, for each call under way. The estimator sees the raw arguments, before the tool's own coercion. A call without an estimate (`None`; one that fails or is below 0 too, with a warning in the log) or outside `metered_tools` counts once it has ended; one whose estimate is no number is refused.
 - **It holds within one process**, for all that share one store object. Several processes on one ledger can each let a call through at the same moment.
 - A tool that calls another metered tool needs room for both estimates.
-- A killed server leaves its calls under way. `settle_abandoned(ledger, older_than=timedelta(hours=1), tools=["render"])` at start writes them off, at nothing, though the provider may have billed them; `older_than` must be longer than any call can last, and only the `tools` you name are looked at.
+- A killed server leaves its calls under way. `settle_abandoned(ledger, older_than=timedelta(hours=1), tools=["render"])` at start, and now and then, writes them off, at nothing, though the provider may have billed them; `older_than` must be longer than any call can last, and only the `tools` you name are looked at.
 
 ## Sell model calls to a web page: a `fuel/1` endpoint
 

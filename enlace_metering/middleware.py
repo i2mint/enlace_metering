@@ -48,7 +48,6 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache, partial
-from numbers import Number
 from types import MappingProxyType
 from typing import Any, Callable, Iterable, Mapping, Optional, Union
 from urllib.parse import quote
@@ -1439,6 +1438,8 @@ class MeteringMiddleware(Middleware):
         self.metered_tools = set(metered_tools) if metered_tools is not None else None
         if is_free_call is not None and inspect.iscoroutinefunction(is_free_call):
             raise TypeError("is_free_call must be a plain function, not async")
+        if estimate_cost is not None and inspect.iscoroutinefunction(estimate_cost):
+            raise TypeError("estimate_cost must be a plain function, not async")
         self.is_free_call = is_free_call
         self.redact: Redactor = redact or redact_secrets
         if redact_logs:
@@ -1557,29 +1558,35 @@ class MeteringMiddleware(Middleware):
             return False
 
     def _estimate(self, tool, args) -> Optional[float]:
-        """What the host expects this call to cost, or ``None``. An estimate that cannot
-        be used does not stop the call, but the gate then sees less than it was meant
-        to: that is logged."""
+        """What the host expects this call to cost, or ``None``.
+
+        An estimator that fails, or gives less than 0, does not stop the call, but the
+        gate then sees less than it was meant to: that is logged. What is no amount at
+        all refuses the call."""
         if self.estimate_cost is None:
             return None
         try:
             proposed = self.estimate_cost(tool, args)
-            if proposed is None:
-                return None
-            if isinstance(proposed, bool) or not isinstance(proposed, Number):
-                raise TypeError("an estimate is a number")
-            proposed = float(proposed)
-            if not proposed >= 0:
-                raise ValueError("an estimate is 0 or more")
-            return proposed
+            wrong = "gave less than 0, or NaN"
         except Exception as exc:  # noqa: BLE001 — a bad estimate must not crash the gate
-            _logger.warning(
-                "enlace_metering: no usable estimate for a call to %r (%s); "
-                "it is checked without one",
-                tool,
-                type(exc).__name__,
-            )
+            proposed, wrong = -1, type(exc).__name__
+        if proposed is None:
             return None
+        try:
+            if isinstance(proposed, (str, bytes)):
+                raise TypeError("a text is no amount")
+            proposed = float(proposed)
+        except (TypeError, ValueError, OverflowError):
+            raise ToolError("the cost of this call cannot be estimated") from None
+        if proposed >= 0:
+            return proposed
+        _logger.warning(
+            "enlace_metering: no usable estimate for a call to %r (%s); "
+            "it is checked without one",
+            tool,
+            wrong,
+        )
+        return None
 
     async def _gate_and_meter(self, context, call_next, email: str):
         tool = getattr(context.message, "name", None)

@@ -1563,12 +1563,9 @@ def test_a_call_that_was_written_off_leaves_its_room_in_a_cap(cap):
     assert policy(request).allow and policy(request).allow
 
 
-@pytest.mark.parametrize(
-    "estimate, seen",
-    [(float("nan"), None), (-1, None), (True, None), ("2", None), (KeyError("k"), None)]
-    + [(None, None), (2, 2.0), (Decimal("2.5"), 2.5), (0, 0.0)],
-)
-def test_an_estimate_that_cannot_be_used_is_logged(monkeypatch, caplog, estimate, seen):
+def _asked_with(monkeypatch, estimate):
+    """What the policy is told of a call, for what the host's estimator answers."""
+
     def estimate_cost(tool, args):
         if isinstance(estimate, Exception):
             raise estimate
@@ -1592,6 +1589,35 @@ def test_an_estimate_that_cannot_be_used_is_logged(monkeypatch, caplog, estimate
         return _Result({})
 
     _run(mw.on_call_tool(_Ctx("render"), _next))
-    assert asked == [seen]
-    told = [r for r in caplog.records if "no usable estimate" in r.getMessage()]
-    assert len(told) == (seen is None and estimate is not None)
+    return asked
+
+
+@pytest.mark.parametrize("estimate", [float("nan"), -1, KeyError("what-it-said")])
+def test_an_estimate_that_cannot_be_used_is_logged(monkeypatch, caplog, estimate):
+    assert _asked_with(monkeypatch, estimate) == [None]
+    [told] = [r for r in caplog.records if "no usable estimate" in r.getMessage()]
+    assert "what-it-said" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "estimate, seen",
+    [(None, None), (2, 2.0), (0, 0.0), (Decimal("2.5"), 2.5), (1e999, float("inf"))],
+)
+def test_an_estimate_reaches_the_policy_as_a_float(monkeypatch, caplog, estimate, seen):
+    [asked] = _asked_with(monkeypatch, estimate)
+    assert asked == seen and isinstance(asked, (float, type(None)))
+    assert "estimate" not in caplog.text
+
+
+@pytest.mark.parametrize("estimate", ["2", b"2", [2], 10**400, object()])
+def test_an_estimate_that_is_no_number_refuses_the_call(monkeypatch, estimate):
+    with pytest.raises(ToolError, match="cannot be estimated"):
+        _asked_with(monkeypatch, estimate)
+
+
+def test_an_async_estimator_is_refused_up_front():
+    async def estimate_cost(tool, args):
+        return 1.0
+
+    with pytest.raises(TypeError, match="not async"):
+        MeteringMiddleware(UsageLedger({}), estimate_cost=estimate_cost)
