@@ -34,11 +34,12 @@ class UsageQuery(Protocol):
 
     ``lower_bound_at_proposed`` asks ``spend_since`` to count rows flagged
     ``cost_is_lower_bound`` at their call's ``proposed_cost_usd`` instead of their
-    recorded figure. Policies pass it **only when opted in**, so a query object that
-    predates the option (two positional arguments) keeps working.
-    :func:`~enlace_metering.fuel.prepaid_balance` asks for more (``started_at_proposed``)
-    and needs a :class:`~enlace_metering.ledger.UsageLedger`; so does :func:`per_page`
-    (``origin``).
+    recorded figure; ``started_at_proposed`` asks the same for calls under way, whose
+    rows have no cost yet. Policies pass each **only when opted in**, so a query object
+    that knows neither (two positional arguments) keeps working.
+    :func:`~enlace_metering.fuel.prepaid_balance` always asks for the second, and
+    :func:`per_page` for more (``origin``): they need a
+    :class:`~enlace_metering.ledger.UsageLedger`.
     """
 
     def spend_since(
@@ -47,6 +48,7 @@ class UsageQuery(Protocol):
         since: datetime,
         *,
         lower_bound_at_proposed: bool = False,
+        started_at_proposed: bool = False,
     ) -> float: ...
 
     def count_since(self, principal: str, since: datetime) -> int: ...
@@ -97,16 +99,16 @@ class GateRequest:
 GatePolicy = Callable[[GateRequest], Decision]
 
 
-def _spent(
-    request: "GateRequest", since: datetime, lower_bound_at_proposed: bool
-) -> float:
-    """The principal's spend since ``since``; the extra keyword goes to the ledger only
-    when the policy opted in (so a plain two-argument ``UsageQuery`` still works)."""
-    if lower_bound_at_proposed:
-        return request.ledger.spend_since(
-            request.principal, since, lower_bound_at_proposed=True
-        )
-    return request.ledger.spend_since(request.principal, since)
+def _spent(request: "GateRequest", since: datetime, **options: bool) -> float:
+    """The principal's spend since ``since``; an option goes to the ledger only when the
+    policy opted in (so a plain two-argument ``UsageQuery`` still works)."""
+    chosen = {name: True for name, on in options.items() if on}
+    return request.ledger.spend_since(request.principal, since, **chosen)
+
+
+def _under_way(counted: bool) -> str:
+    """What a refusal adds when its sum is more than what was spent, if calls run."""
+    return ", calls under way included" if counted else ""
 
 
 _PERIODS = ("hour", "day", "week", "month")
@@ -145,6 +147,7 @@ def credit_cap(
     *,
     period: str = "month",
     lower_bound_at_proposed: bool = False,
+    started_at_proposed: bool = False,
 ) -> GatePolicy:
     """Deny once spend in the current calendar ``period`` reaches ``usd_per_period``.
 
@@ -158,6 +161,25 @@ def credit_cap(
     ``cost_is_lower_bound`` (an errored or unmetered call, recorded at about 0) at
     their call's ``proposed_cost_usd``, so the cap does not under-count them. Off by
     default: the sum is unchanged.
+
+    ``started_at_proposed=True`` counts the calls under way at their
+    ``proposed_cost_usd`` too. **Without it, calls sent side by side are each checked
+    against the same sum, and can pass the cap together.** With it they cannot, within
+    one process, by more than their estimates were too low; a call without an estimate
+    counts once it has ended. A call belongs to the period in which it began. One whose
+    process was killed stays under way until
+    :func:`~enlace_metering.fuel.settle_abandoned` writes it off. Off by default.
+
+    >>> from datetime import timezone
+    >>> from enlace_metering.ledger import UsageLedger
+    >>> now, ledger = datetime(2026, 1, 2, tzinfo=timezone.utc), UsageLedger({})
+    >>> row = {"principal": "ann", "month": "2026-01", "ts": now.isoformat()}
+    >>> _ = ledger.record({**row, "id": "1", "status": "started", "proposed_cost_usd": 4})
+    >>> request = GateRequest("ann", ledger, now, proposed_cost_usd=2)
+    >>> credit_cap(5)(request).allow
+    True
+    >>> credit_cap(5, started_at_proposed=True)(request).reason
+    'monthly credit cap of $5.00 reached (spent $4.00 this month, calls under way included)'
     """
 
     if usd_per_period < 0:
@@ -165,7 +187,12 @@ def credit_cap(
 
     def policy(request: GateRequest) -> Decision:
         since = _period_start(request.now, period)
-        spent = _spent(request, since, lower_bound_at_proposed)
+        spent = _spent(
+            request,
+            since,
+            lower_bound_at_proposed=lower_bound_at_proposed,
+            started_at_proposed=started_at_proposed,
+        )
         proposed = request.proposed_cost_usd or 0.0
         remaining = max(0.0, usd_per_period - spent)
         # Deny when the budget is exhausted (spent at/over the cap — the "you've hit
@@ -174,7 +201,7 @@ def credit_cap(
             return Decision(
                 False,
                 f"{period}ly credit cap of ${usd_per_period:.2f} reached "
-                f"(spent ${spent:.2f} this {period})",
+                f"(spent ${spent:.2f} this {period}{_under_way(started_at_proposed)})",
                 remaining_usd=remaining,
                 call_too_large=proposed > usd_per_period,
             )
@@ -192,6 +219,7 @@ def rolling_window_cap(
     *,
     window: timedelta,
     lower_bound_at_proposed: bool = False,
+    started_at_proposed: bool = False,
 ) -> GatePolicy:
     """Deny once spend in the trailing ``window`` reaches ``usd``.
 
@@ -201,7 +229,9 @@ def rolling_window_cap(
     ``lower_bound_at_proposed=True`` counts rows the meter flagged
     ``cost_is_lower_bound`` (an errored or unmetered call, recorded at about 0) at
     their call's ``proposed_cost_usd``, so the cap does not under-count them. Off by
-    default: the sum is unchanged.
+    default: the sum is unchanged. ``started_at_proposed=True`` counts the calls under
+    way so too, as in :func:`credit_cap`; a call belongs to the moment it began, so let
+    ``window`` be longer than the longest call.
     """
 
     if usd < 0:
@@ -209,14 +239,19 @@ def rolling_window_cap(
 
     def policy(request: GateRequest) -> Decision:
         since = request.now - window
-        spent = _spent(request, since, lower_bound_at_proposed)
+        spent = _spent(
+            request,
+            since,
+            lower_bound_at_proposed=lower_bound_at_proposed,
+            started_at_proposed=started_at_proposed,
+        )
         proposed = request.proposed_cost_usd or 0.0
         remaining = max(0.0, usd - spent)
         if spent >= usd or spent + proposed > usd:
             return Decision(
                 False,
                 f"rolling-window cap of ${usd:.2f} / {window} reached "
-                f"(spent ${spent:.2f} in the last {window})",
+                f"(spent ${spent:.2f} in the last {window}{_under_way(started_at_proposed)})",
                 remaining_usd=remaining,
                 call_too_large=proposed > usd,
             )

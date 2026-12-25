@@ -666,7 +666,8 @@ def settle_abandoned(
     Nobody knows what they used, and the person did not end them. *older_than*: longer
     than any call can last, or one that still runs is settled too. *tools*: whose calls,
     by the ``tool`` of their rows; name your MCP tools too when :func:`prepaid_balance`
-    counts them. Run it when the server starts, or now and then.
+    or a cap with ``started_at_proposed`` counts them. Run it when the server starts, or
+    now and then.
 
     >>> ledger = UsageLedger({})
     >>> row = {"principal": "ann", "month": "2026-01", "id": "1", "tool": "fuel.complete"}

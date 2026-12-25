@@ -1438,6 +1438,8 @@ class MeteringMiddleware(Middleware):
         self.metered_tools = set(metered_tools) if metered_tools is not None else None
         if is_free_call is not None and inspect.iscoroutinefunction(is_free_call):
             raise TypeError("is_free_call must be a plain function, not async")
+        if estimate_cost is not None and inspect.iscoroutinefunction(estimate_cost):
+            raise TypeError("estimate_cost must be a plain function, not async")
         self.is_free_call = is_free_call
         self.redact: Redactor = redact or redact_secrets
         if redact_logs:
@@ -1555,6 +1557,37 @@ class MeteringMiddleware(Middleware):
             )
             return False
 
+    def _estimate(self, tool, args) -> Optional[float]:
+        """What the host expects this call to cost, or ``None``.
+
+        An estimator that fails, or gives less than 0, does not stop the call, but the
+        gate then sees less than it was meant to: that is logged. What is no amount at
+        all refuses the call."""
+        if self.estimate_cost is None:
+            return None
+        try:
+            proposed = self.estimate_cost(tool, args)
+            wrong = "gave less than 0, or NaN"
+        except Exception as exc:  # noqa: BLE001 — a bad estimate must not crash the gate
+            proposed, wrong = -1, type(exc).__name__
+        if proposed is None:
+            return None
+        try:
+            if isinstance(proposed, (str, bytes)):
+                raise TypeError("a text is no amount")
+            proposed = float(proposed)
+        except (TypeError, ValueError, OverflowError):
+            raise ToolError("the cost of this call cannot be estimated") from None
+        if proposed >= 0:
+            return proposed
+        _logger.warning(
+            "enlace_metering: no usable estimate for a call to %r (%s); "
+            "it is checked without one",
+            tool,
+            wrong,
+        )
+        return None
+
     async def _gate_and_meter(self, context, call_next, email: str):
         tool = getattr(context.message, "name", None)
         args = getattr(context.message, "arguments", None) or {}
@@ -1568,11 +1601,7 @@ class MeteringMiddleware(Middleware):
         metered = self.metered_tools is None or tool in self.metered_tools
         free = metered and self._is_free(tool, args)
         if metered and not free:
-            if self.estimate_cost is not None:
-                try:
-                    proposed = self.estimate_cost(tool, args)
-                except Exception:  # noqa: BLE001 — a bad estimate must not crash the gate
-                    proposed = None
+            proposed = self._estimate(tool, args)
 
         t0 = time.time_ns()
         entry = {
