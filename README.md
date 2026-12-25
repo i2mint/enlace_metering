@@ -156,19 +156,32 @@ No provider and no price list ship here: `call_model` and `price` are yours.
 
 ## Sell a chat that calls tools: the provider's own wire
 
-`fuel/1` carries one prompt and a text. A chat with a history and tools can go through `chat_app` instead: the page keeps the SDK it has, takes this route as its base URL and has no key. Google's `streamGenerateContent` is the wire that ships (`pip install 'enlace_metering[chat]'`).
+`fuel/1` carries one prompt and a text. A chat with a history and tools can go through `chat_app` instead: the page keeps the SDK it has, takes this route as its base URL and has no key. Google's `streamGenerateContent` is the wire that ships. It needs `httpx`, the `[chat]` extra: until the first release, `pip install 'enlace_metering[chat] @ git+https://github.com/i2mint/enlace_metering'`.
 
 ```python
 import os
+from pathlib import Path
 import enlace_metering as em
+
+serving = Path("/srv/ai/serving")                # serve while this file is there
+ledger = em.UsageLedger(
+    store,                                       # a durable one: with a dict, a restart forgets every cap
+    remember_settled=True,
+    overall=em.require_all(em.only_while(serving.exists), em.total_cap(50)),
+)
+
+def price(model, used):                          # USD, from your provider's list; thinking is output
+    dear = used.input_tokens > 200_000           # if it asks more for a long prompt
+    read = (used.input_tokens - used.cached_tokens * 0.75) * (2 if dear else 1)
+    return (read + used.output_tokens * 5) / 1e6
 
 chat = em.chat_app(
     wire=em.GeminiWire(),
-    key=lambda: os.environ["AI_KEY"],            # read at each call; never sent to a page, never logged
-    ledger=ledger,                               # the same one as the fuel endpoint's: one cap, one switch
+    key=lambda: os.environ["AI_KEY"],            # read at each call, for one header
+    ledger=ledger,                               # give it to the fuel endpoint too: one cap, one switch
     policy=em.credit_cap(2, lower_bound_at_proposed=True),
     price=price,                                 # (model, Usage) -> USD
-    models=["small-model"],                      # any other is refused
+    models=["small-model"],                      # any other is refused; name only models that write text
     origins=["https://apps.example.com"],
     max_output_tokens=4096,                      # what the model thinks is part of it
 )
@@ -186,9 +199,12 @@ streamText({ model: google("small-model"), tools, messages, maxRetries: 0 });
 | What goes through? | texts, thoughts, the page's own tools and their answers, a system text, a JSON schema, the usual settings |
 | What does not? | what has another price than tokens of text, or that nobody here can count: pictures, sound and files, search and code tools, caches, service tiers, several answers. The refusal (400) names the field |
 | What does a call cost before it runs? | each byte of the body as a token, and the whole `max_output_tokens`. Give your tokenizer as `count_tokens` to come closer |
-| And at the end? | what the provider says was used, thinking included, at your `price`. Tokens that it read from a cache of its own are counted like the others |
-| What if the answer breaks off? | the page gets an error event. The person pays what the provider told so far and the text since then; a common cap counts the most |
-| What if the provider says no? | nothing is paid, and the page is told in our words: `rate_limit`, `model`, `failed` for a request it does not take, `busy` for the rest, a key that it does not accept too |
+| And at the end? | what the provider says was used, thinking included, at your `price`; `used.cached_tokens` are those of the input that it had in a cache |
+| What does a chat with tools cost? | each step is a call of its own, and sends the whole history again |
+| What if the answer breaks off? | the page gets an error event. The person pays what the provider told so far and the text since then, and nothing if it ended before the first event, [as Google bills it](https://ai.google.dev/gemini-api/docs/billing); a common cap counts the most |
+| What if an answer does not end? | it is stopped after `longest_s` (ten minutes) or 8 MB, or after `silence_s` without a word |
+| What bounds the bill? | `total_cap`, for all calls on this ledger. Without it, it is the number of accounts times the cap of each. Set a limit at the provider too |
+| What if the provider says no, or is not there? | nothing is paid or counted, and the page is told in our words: `rate_limit`, `model`, `failed` for a request it does not take, `busy` for the rest, a key that it does not accept too |
 | Why `maxRetries: 0`? | an SDK that tries again after a silence pays for each try |
 | Another provider, or another way to reach this one? | write a `ChatWire`; give a `transport` (it must not follow redirects, nor try again) |
 

@@ -23,17 +23,23 @@ provider's reaches the page. An error is told in the wire's own shape, in our wo
 
 A call is let in, counted and settled as in ``fuel/1`` (:mod:`~enlace_metering.selling`).
 An answer that stops before the provider says that it has ended is one that broke off.
+
+The key goes into one header of one request. It is not logged, and an event of an answer
+in which it stands is not passed on; a provider that sent it letter by letter would not be
+noticed before the last one.
 """
 
 from __future__ import annotations
 
-import json
+import asyncio
+import functools
+import logging
 import re
-from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from contextlib import asynccontextmanager, contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import (
-    Any,
     AsyncContextManager,
     AsyncIterable,
     AsyncIterator,
@@ -69,7 +75,6 @@ from .web import (
     PrincipalOf,
     Request,
     _stream,
-    event,
     page_app,
     signed_in_groups,
     signed_in_user,
@@ -81,7 +86,12 @@ CHAT_TOOL = "chat.complete"
 #: it speaks is part of it.
 DFLT_MAX_OUTPUT_TOKENS = 4096
 #: The longest event of a provider's stream that is read, in bytes.
-MAX_EVENT = 4 * 1024 * 1024
+MAX_EVENT = 1024 * 1024
+#: The longest answer that is read, in bytes as they come. A page that does not read keeps
+#: no more than this in memory.
+MAX_ANSWER = 8 * 1024 * 1024
+#: The longest that an answer may take from its first byte to its last, in seconds.
+DFLT_LONGEST_S = 600.0
 #: How long a provider may take to be reached, in seconds.
 CONNECT_S = 10.0
 
@@ -120,12 +130,11 @@ Transport = Callable[[Outgoing], AsyncContextManager[Incoming]]
 
 @dataclass(frozen=True)
 class Piece:
-    """One event of the answer: the *data* passed on, what it *said* for the bill, and
-    whether the provider says that the answer has *ended*."""
+    """One event of the answer: the *frame* that the page gets (empty: none), and what it
+    *said* for the bill."""
 
-    data: Mapping[str, Any]
+    frame: bytes
     said: Said
-    ended: bool = False
 
 
 class ChatWire(Protocol):
@@ -133,6 +142,9 @@ class ChatWire(Protocol):
 
     #: The headers that a page's SDK adds, for a page of another site.
     allow_headers: str
+    #: Whether the provider bills nothing for a call that is stopped before its first
+    #: event.
+    free_until_first: bool
 
     def serves(self, path: str) -> bool:
         """Whether *path* is the one that is answered."""
@@ -151,8 +163,9 @@ class ChatWire(Protocol):
     def request(self, ask: ChatAsk, key: str) -> Outgoing:
         """The request to the provider, with the host's *key*."""
 
-    def read(self, data: Any) -> Piece:
-        """One event of the answer; it raises for one that says the answer broke."""
+    def read(self, answer: Incoming) -> AsyncIterator[Piece]:
+        """The pieces of an answer with status 200. It raises when the provider says that
+        the answer broke, or stops before it said that it has ended."""
 
     def refusal(self, status: int) -> FuelRefused:
         """What the page is told when the provider answers with *status*, not 200."""
@@ -160,23 +173,107 @@ class ChatWire(Protocol):
     def error(self, refused: FuelRefused) -> dict:
         """A refusal, in the shape that the page's SDK reads."""
 
+    def broken(self, refused: FuelRefused) -> bytes:
+        """The same as the last event of an answer that has begun."""
+
+
+async def sse_data(chunks: AsyncIterable[bytes]) -> AsyncIterator[bytes]:
+    """The ``data`` of each server-sent event. What comes after the last blank line is no
+    whole event, and is left."""
+    waiting, seen = bytearray(), 0
+    async for chunk in chunks:
+        waiting += chunk
+        while found := _BLANK_LINE.search(waiting, max(0, seen - 3)):
+            block, seen = bytes(waiting[: found.start()]), 0
+            del waiting[: found.end()]
+            lines = re.split(rb"\r\n|\n|\r", block)
+            data = [x[5:].removeprefix(b" ") for x in lines if x.startswith(b"data:")]
+            if data:
+                yield b"\n".join(data)
+        seen = len(waiting)
+        if seen > MAX_EVENT:
+            raise ValueError("an event is too long")
+
+
+_BLANK_LINE = re.compile(rb"\r\n\r\n|\n\n|\r\r")
+
+#: Whether what httpx says now is left out of the log: it may quote what it is sent.
+_unheard: ContextVar[bool] = ContextVar("_unheard", default=False)
+
+
+def _is_heard(record: logging.LogRecord) -> bool:
+    return not _unheard.get()
+
+
+@contextmanager
+def _unlogged():
+    for name in ("httpx", "httpcore.connection", "httpcore.http11", "httpcore.http2"):
+        logging.getLogger(name).addFilter(_is_heard)  # once: it is the same each time
+    _unheard.set(True)
+    try:
+        yield
+    finally:
+        _unheard.set(False)
+
+
+@functools.lru_cache(maxsize=1)
+def _certificates():
+    """Read once: it takes a while."""
+    import httpx
+
+    return httpx.create_ssl_context(trust_env=False)
+
 
 @asynccontextmanager
 async def httpx_transport(request: Outgoing) -> AsyncIterator[Incoming]:
     """The default :data:`Transport`. It reads no proxy or password from the host's
-    environment, and has no limit of its own on silence: the route has one."""
+    environment, logs nothing, and has no limit of its own on silence: the route has one.
+    A provider that cannot be reached is ``busy``, and has done no work."""
     import httpx
 
-    async with httpx.AsyncClient(
+    async def chunks(answer) -> AsyncIterator[bytes]:
+        coming = answer.aiter_bytes()
+        while True:
+            with _unlogged():
+                chunk = await anext(coming, None)
+            if chunk is None:
+                return
+            yield chunk
+
+    client = httpx.AsyncClient(
         follow_redirects=False,
         trust_env=False,
+        verify=_certificates(),
         timeout=httpx.Timeout(None, connect=CONNECT_S),
-    ) as client:
-        async with client.stream(
-            "POST", request.url, headers=dict(request.headers), content=request.body
-        ) as answer:
-            kind = answer.headers.get("content-type", "")
-            yield Incoming(answer.status_code, kind, answer.aiter_bytes())
+    )
+    answer = None
+    try:
+        with _unlogged():
+            try:
+                asked = client.build_request(
+                    "POST",
+                    request.url,
+                    headers=dict(request.headers),
+                    content=request.body,
+                )
+                answer = await client.send(asked, stream=True)
+            except (
+                httpx.ConnectError,
+                httpx.ConnectTimeout,
+                httpx.LocalProtocolError,
+                httpx.UnsupportedProtocol,
+            ) as e:  # nothing was sent
+                _log_error("reaching the provider", e)
+                raise FuelRefused("busy", no_work=True) from None
+        kind = answer.headers.get("content-type", "")
+        yield Incoming(answer.status_code, kind, chunks(answer))
+    finally:
+        with _unlogged():
+            try:
+                if answer is not None:
+                    await answer.aclose()
+            finally:
+                await client.aclose()
 
 
 def _needs_httpx() -> None:
@@ -184,32 +281,13 @@ def _needs_httpx() -> None:
         import httpx  # noqa: F401
     except ImportError:
         raise ImportError(
-            "chat_app reaches the provider with httpx: pip install "
-            "'enlace_metering[chat]', or give a transport of your own"
+            "chat_app reaches the provider with httpx: pip install httpx (it is what "
+            "enlace_metering[chat] adds), or give a transport of your own"
         ) from None
 
 
-def _no_constant(name: str):
-    raise ValueError(f"{name} is no JSON")
-
-
-async def _events(chunks: AsyncIterable[bytes]) -> AsyncIterator[Any]:
-    """The JSON of each server-sent event. What comes after the last blank line is no
-    whole event, and is left."""
-    rest = b""
-    async for chunk in chunks:
-        *whole, rest = re.split(rb"\r\n\r\n|\n\n|\r\r", rest + chunk)
-        if len(rest) > MAX_EVENT:
-            raise ValueError("an event is too long")
-        for block in whole:
-            lines = re.split(rb"\r\n|\n|\r", block)
-            data = [line[5:] for line in lines if line.startswith(b"data:")]
-            if data:
-                yield json.loads(b"\n".join(data), parse_constant=_no_constant)
-
-
 class _ChatEvents:
-    """An answer as the provider's wire writes it: its events, and no last mark."""
+    """An answer as the provider's wire writes it."""
 
     def __init__(self, wire: ChatWire):
         self.wire = wire
@@ -218,13 +296,15 @@ class _ChatEvents:
         return b""
 
     def piece(self, piece: Piece) -> bytes:
-        return event(piece.data)
+        return piece.frame
 
     def end(self, finish: Finish) -> bytes:
-        return b""
+        if finish.reason == "stop":  # the provider's own events have said so
+            return b""
+        return self.error(FuelRefused("failed"))  # it was cut, being too long
 
     def error(self, refused: FuelRefused) -> bytes:
-        return event(self.wire.error(refused))
+        return self.wire.broken(refused)
 
 
 def chat_app(
@@ -241,6 +321,7 @@ def chat_app(
     max_output_tokens: int = DFLT_MAX_OUTPUT_TOKENS,
     count_tokens: Callable[[str], int] = most_tokens,
     silence_s: float = DFLT_SILENCE_S,
+    longest_s: float = DFLT_LONGEST_S,
     at_once: int = DFLT_AT_ONCE,
     principal_of: PrincipalOf = signed_in_user,
     groups_of: GroupsOf = signed_in_groups,
@@ -254,10 +335,12 @@ def chat_app(
         wire: the provider's wire (:class:`~enlace_metering.gemini.GeminiWire`).
         key: gives the host's key, at each call. Without one the call is ``busy``.
         models: the models that a page may name. Any other is refused, since the page
-            would show an answer of another model than it asked for.
+            would show an answer of another model than it asked for. Name only models that
+            write text: *max_output_tokens* does not bound what a picture costs.
         transport: reaches the provider (default: :func:`httpx_transport`, which needs
             ``enlace_metering[chat]``).
         count_tokens: the most tokens of a text; it is given the whole body.
+        longest_s: how long an answer may take, however much it goes on saying.
 
     The others are those of :class:`~enlace_metering.fuel.MeteredModel` and
     :func:`~enlace_metering.fuel.fuel_app`. A *policy* is asked for here:
@@ -294,7 +377,8 @@ def chat_app(
     async def the_key() -> str:
         try:
             found = (await _to_its_end(key)).strip()
-            found.encode("ascii")
+            if not re.fullmatch(r"[!-~]*", found):
+                raise ValueError("a key is one line of plain letters")
         except Exception as e:  # noqa: BLE001 - its words may hold the key
             _log_error("reading the key", e)
             raise FuelRefused("busy") from None
@@ -303,23 +387,28 @@ def chat_app(
             raise FuelRefused("busy")
         return found
 
+    async def bounded(chunks: AsyncIterable[bytes]) -> AsyncIterator[bytes]:
+        clock = asyncio.get_running_loop().time
+        size, until = 0, clock() + longest_s
+        async for chunk in chunks:
+            size += len(chunk)
+            if size > MAX_ANSWER or clock() > until:
+                raise ConnectionError("the provider's answer does not end")
+            yield chunk
+
     async def pieces(ask: ChatAsk, secret: str) -> AsyncIterator[Piece]:
-        ended, before = False, ""
+        before = ""
         async with transport(wire.request(ask, secret)) as answer:
             if answer.status != 200:
                 raise wire.refusal(answer.status)
-            if not answer.kind.lower().startswith("text/event-stream"):
-                raise ConnectionError("the provider did not answer with a stream")
-            async for data in _events(answer.chunks):
-                piece = wire.read(data)
-                heard = before + piece.said.text
-                if secret in heard or secret in json.dumps(piece.data):
+            async for piece in wire.read(
+                replace(answer, chunks=bounded(answer.chunks))
+            ):
+                heard = before + (piece.said.text or "")
+                if secret in heard or secret.encode() in piece.frame:
                     raise ConnectionError("the provider's answer cannot be passed on")
                 before = heard[-len(secret) :]
-                ended = ended or piece.ended
                 yield piece
-        if not ended:
-            raise ConnectionError("the provider's stream broke off")
 
     async def answer(request: Request) -> None:
         def parse(body: bytes) -> ChatAsk:
@@ -336,7 +425,8 @@ def chat_app(
             read=lambda: count_tokens(ask.body) + FRAMING_TOKENS,
             pieces=lambda: pieces(ask, secret),
             said=lambda piece: piece.said,
-            passed=lambda piece: bool(piece.data),
+            passed=lambda piece: bool(piece.frame),
+            free_until_first=wire.free_until_first,
         )
         await _stream(till.sell(caller, sale), request, _ChatEvents(wire))
 
@@ -358,4 +448,5 @@ __all__ = [
     "Transport",
     "chat_app",
     "httpx_transport",
+    "sse_data",
 ]

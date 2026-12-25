@@ -42,6 +42,9 @@ from .selling import (
 MAX_BODY = 256 * 1024
 #: How long a page may take to send its request, in seconds.
 DFLT_BODY_S = 30.0
+#: How long a page may take to receive one part of an answer, in seconds. One that reads
+#: nothing for so long is gone.
+PAGE_S = 120.0
 #: The answer is handed over once so many of its pieces wait to be sent.
 _PIECES_AHEAD = 32
 
@@ -129,6 +132,22 @@ def _checked_origins(origins: Iterable[str]) -> frozenset:
     return checked
 
 
+def read_json(text: Union[str, bytes]) -> Any:
+    """Its value; a :class:`ValueError` for what is no JSON, ``NaN`` too.
+
+    >>> read_json(b'{"a": 1}')
+    {'a': 1}
+    """
+
+    def refuse(name: str):
+        raise ValueError(f"{name} is no JSON")
+
+    try:
+        return json.loads(text, parse_constant=refuse)
+    except RecursionError:
+        raise ValueError("it is nested too deep") from None
+
+
 def event(data: Union[str, Mapping[str, Any]]) -> bytes:
     text = data if isinstance(data, str) else json.dumps(data, separators=(",", ":"))
     return f"data: {text}\n\n".encode()
@@ -210,7 +229,12 @@ async def _stream(pieces: AsyncIterator, request: Request, wire: AnswerWire) -> 
             start = {"type": "http.response.start", "status": 200}
             await send({**start, "headers": [*kinds, *request.cors]})
             body = wire.begin() + body
-        await send({"type": "http.response.body", "body": body, "more_body": True})
+        try:
+            async with _no_longer_than(PAGE_S):
+                part = {"type": "http.response.body", "body": body, "more_body": True}
+                await send(part)
+        except asyncio.TimeoutError:
+            raise _Gone from None
 
     async def run() -> None:
         end: Any = FuelRefused("failed")  # an answer without its end is no answer

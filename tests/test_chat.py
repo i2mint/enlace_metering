@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from test_fuel import ANN, BOB, PAGE, ask_app
@@ -22,8 +23,9 @@ from enlace_metering import (
     total_cap,
     unlimited,
 )
-from enlace_metering.chat import Incoming
+from enlace_metering.chat import Incoming, sse_data
 
+EVER = datetime(1970, 1, 1, tzinfo=timezone.utc)
 KEY = "made-up-key-0123456789"
 ROUTE = "/models/small:streamGenerateContent"
 SSE = "text/event-stream; charset=utf-8"
@@ -211,6 +213,9 @@ ANSWERED = {"name": "play", "response": {}}
     "body, named",
     [
         (say(tools=[{"googleSearch": {}}]), "body.tools[0].googleSearch"),
+        (say(generationConfig={"responseMimeType": "audio/wav"}), "MimeType"),
+        (say(generationConfig={"temperature": 10**400}), "temperature"),
+        (say(generationConfig={"thinkingConfig": {"thinkingLevel": "a b"}}), "Level"),
         (say(tools=[{"google_search": {}}]), "google_search"),
         (say(tools=[{"codeExecution": {}}]), "codeExecution"),
         (say(tools=[{"urlContext": {}}]), "urlContext"),
@@ -309,7 +314,9 @@ def test_a_page_of_another_site_may_send_what_its_sdk_adds():
 # --- The key
 
 
-@pytest.mark.parametrize("found", ["", "  \n", None, 7, "clé", OSError(KEY)])
+@pytest.mark.parametrize(
+    "found", ["", "  \n", None, 7, "clé", f"{KEY}\nanother", f"{KEY} x", OSError(KEY)]
+)
 def test_without_a_key_nothing_is_asked_or_written(found, caplog):
     caplog.set_level(logging.DEBUG)
 
@@ -383,6 +390,7 @@ def test_a_provider_that_says_no_costs_nothing_and_is_not_quoted(status, told, c
     [
         Provider(*HELLO, kind="application/json"),
         Provider("not json"),
+        Provider('{"candidates": [], "x": NaN}'),
         Provider("[1, 2]"),
         Provider({"error": {"message": KEY}}),
         Provider(event({"text": "a"}, usage=(-5, 1))),
@@ -408,6 +416,38 @@ def test_only_known_fields_of_an_answer_are_passed_on():
     assert r.events == [event({"text": "a"}, ends="STOP", usage=(1, 1))]
 
 
+def test_a_reason_that_is_no_word_is_not_passed_on():
+    odd = event({"text": "a"}, ends="see http://x", usage=(1, 1))
+    r = ask(route(Provider(odd, *HELLO)))
+    assert "http" not in r.body and r.events[-1] == HELLO[-1]
+
+
+def test_an_object_and_thoughts_may_be_asked_for():
+    config = {
+        "responseMimeType": "application/json",
+        "responseSchema": {"type": "object", "properties": {"a": {"type": "string"}}},
+        "thinkingConfig": {
+            "thinkingBudget": 99,
+            "thinkingLevel": "low",
+            "includeThoughts": True,
+        },
+        "stopSequences": ["."],
+        "seed": 7,
+    }
+    tool = {"name": "f", "parametersJsonSchema": {"type": "object"}}
+    provider = Provider(*HELLO)
+    tools = [{"functionDeclarations": [tool]}]
+    assert ask(route(provider), say(generationConfig=config, tools=tools)).status == 200
+    sent = json.loads(provider.asked[0].body)
+    assert sent["tools"] == tools
+    assert config.items() <= sent["generationConfig"].items()
+
+
+def test_an_event_may_have_several_lines_of_data():
+    text = json.dumps(HELLO[-1], indent=1).replace("\n", "\ndata: ")
+    assert ask(route(Provider(text))).events == [HELLO[-1]]
+
+
 def test_an_event_of_which_nothing_is_known_is_not_sent():
     assert ask(route(Provider({"billing": 1}, *HELLO))).events == HELLO
 
@@ -422,6 +462,19 @@ def test_a_blocked_question_is_an_answer_that_costs_nothing():
     [row] = rows(ledger)
     assert (row["status"], row["cost_usd"]) == ("done", 0.0)
     assert "cost_is_lower_bound" not in row
+    ledger = UsageLedger({})
+    ask(route(Provider({"candidates": [], **blocked}), ledger))
+    assert (rows(ledger)[0]["status"], rows(ledger)[0]["cost_usd"]) == ("done", 0.0)
+
+
+@pytest.mark.parametrize(
+    "before", [HELLO[:2], [{"usageMetadata": HELLO[1]["usageMetadata"]}]]
+)
+def test_a_block_after_the_first_words_takes_nothing_back(before):
+    blocked = {"promptFeedback": {"blockReason": "SAFETY"}}
+    ledger = UsageLedger({})
+    ask(route(Provider(*before, blocked), ledger))
+    assert rows(ledger)[0]["cost_usd"] == pytest.approx(0.001 + 0.002)
 
 
 # --- An answer that breaks off
@@ -453,6 +506,161 @@ def test_a_usage_that_leaves_out_what_was_written_takes_nothing_back():
     assert rows(ledger)[0]["output_tokens"] == 42
 
 
+def test_no_count_that_was_told_is_taken_back():
+    said = [
+        event({"text": "abc"}, usage=(10, 80, 60)),
+        event(ends="STOP", usage=(9, 1)),
+    ]
+    ledger = UsageLedger({})
+    ask(route(Provider(*said), ledger))
+    [row] = rows(ledger)
+    assert (row["input_tokens"], row["output_tokens"]) == (10, 140)
+
+
+def test_what_a_tool_s_call_took_to_write_is_counted():
+    call = {"functionCall": {"name": "play", "args": {"note": 60}}}
+    ledger = UsageLedger({})
+    ask(route(Provider(event(call, usage=(10,))), ledger))
+    [row] = rows(ledger)
+    assert row["output_tokens"] == len(json.dumps(call["functionCall"]))
+
+
+def test_tokens_of_tools_and_of_a_cache_are_told_to_the_price():
+    said = event(ends="STOP", usage=(10, 2))
+    said["usageMetadata"] |= {
+        "toolUsePromptTokenCount": 5,
+        "cachedContentTokenCount": 8,
+    }
+    ledger, asked = UsageLedger({}), []
+
+    def with_cache(model, used):
+        asked.append(used)
+        return (used.input_tokens - used.cached_tokens) / 100
+
+    ask(route(Provider(said), ledger, price=with_cache))
+    assert (asked[-1].input_tokens, asked[-1].cached_tokens) == (15, 8)
+    [row] = rows(ledger)
+    assert (row["cost_usd"], row["cached_tokens"]) == (pytest.approx(0.07), 8)
+
+
+def test_a_connection_that_stays_open_after_the_end_is_not_waited_for():
+    async def open_for_ever():
+        provider = Provider(*HELLO, then=asyncio.Event())
+        return await asyncio.wait_for(chat(route(provider)), 5), provider
+
+    r, provider = asyncio.run(open_for_ever())
+    assert (r.events, provider.closed) == (HELLO, 1)
+
+
+class Endless(Provider):
+    """It goes on for ever, and says nothing that is counted as text."""
+
+    size = 10
+
+    async def chunks(self):
+        said = event({"thoughtSignature": "x" * self.size}, usage=(10, 1))
+        while True:
+            await asyncio.sleep(0.01)
+            yield f"data: {json.dumps(said)}\n\n".encode()
+
+
+@pytest.mark.parametrize("size, longest_s", [(10, 0.2), (100_000, 9)])
+def test_an_answer_that_does_not_end_is_ended(size, longest_s):
+    provider, ledger = Endless(), UsageLedger({})
+    provider.size = size
+    begun = time.perf_counter()
+    r = ask(route(provider, ledger, longest_s=longest_s))
+    assert time.perf_counter() - begun < 4  # by the time, or by the size
+    assert r.events[-1]["error"]["status"] == "FAILED" and provider.closed == 1
+    assert len(r.body) < 10 * 1024 * 1024
+    assert rows(ledger)[0]["cost_is_lower_bound"] is True
+
+
+def test_an_event_that_is_too_long_is_not_waited_for():
+    given = []
+
+    async def chunks():
+        while True:
+            given.append(1)
+            yield b"x" * 100_000
+
+    async def read():
+        return [data async for data in sse_data(chunks())]
+
+    with pytest.raises(ValueError, match="too long"):
+        asyncio.run(read())
+    assert len(given) == 11  # a megabyte
+
+
+def test_a_long_event_in_small_pieces_is_read_in_a_moment():
+    async def read():
+        whole = b"data: " + b"x" * 1_000_000 + b"\r\n\r\n"
+
+        async def chunks():
+            for i in range(0, len(whole), 500):
+                yield whole[i : i + 500]
+
+        begun = time.perf_counter()
+        [data] = [data async for data in sse_data(chunks())]
+        return len(data), time.perf_counter() - begun
+
+    size, took = asyncio.run(read())
+    assert size == 1_000_000 and took < 1
+
+
+@pytest.mark.parametrize("cut", range(1, 9))
+@pytest.mark.parametrize("line", ["\n", "\r\n", "\r"])
+def test_events_are_found_wherever_the_bytes_are_cut(cut, line):
+    whole = (
+        f"data: a{line}{line}: hush{line}{line}data:b{line}data: c{line}{line}data: d"
+    )
+
+    async def read():
+        async def chunks():
+            for i in range(0, len(whole), cut):
+                yield whole[i : i + cut].encode()
+
+        return [data async for data in sse_data(chunks())]
+
+    assert asyncio.run(read()) == [b"a", b"b\nc"]
+
+
+def test_an_answer_that_keeps_to_no_limit_is_cut_and_the_page_is_told():
+    said = [event({"text": "x" * 700}, usage=(10, 1)) for _ in range(20)]
+    ledger = UsageLedger({})
+    r = ask(route(Provider(*said, HELLO[-1]), ledger, max_output_tokens=100))
+    assert r.events[-1]["error"]["status"] == "FAILED"
+    [row] = rows(ledger)
+    assert row["cost_is_lower_bound"] is True
+    assert row["most_cost_usd"] == pytest.approx(0.001 + 0.1)
+
+
+def test_a_page_that_reads_nothing_is_let_go(monkeypatch):
+    monkeypatch.setattr("enlace_metering.web.PAGE_S", 0.1)
+
+    async def stuck():
+        app, sent = route(Provider(*HELLO)), []
+        waiting = [{"type": "http.request", "body": json.dumps(say()).encode()}]
+
+        async def receive():
+            return waiting.pop() if waiting else await asyncio.Event().wait()
+
+        async def send(message):
+            sent.append(message)
+            if message.get("more_body"):
+                await asyncio.Event().wait()
+
+        head = {"content-type": "application/json", "origin": PAGE}
+        scope = {"type": "http", "method": "POST", "path": ROUTE, "root_path": ""}
+        scope["headers"] = [(k.encode(), v.encode()) for k, v in head.items()]
+        scope |= {"query_string": b"alt=sse", "state": {"user_id": ANN}}
+        await asyncio.wait_for(app(scope, receive, send), 5)
+        return sent, len(asyncio.all_tasks())
+
+    sent, tasks = asyncio.run(stuck())
+    assert (len(sent), tasks) == (2, 1)
+
+
 def test_a_page_that_leaves_stops_the_provider_and_pays_what_it_saw():
     async def leave():
         never, gone = asyncio.Event(), asyncio.Event()
@@ -477,7 +685,10 @@ def test_a_provider_that_says_nothing_is_given_up():
 
     r, ledger, provider = asyncio.run(quiet())
     assert (r.status, provider.closed) == (503, 1)
-    assert rows(ledger)[0]["most_cost_usd"] > 0.1
+    [row] = rows(ledger)  # and it bills nothing, but a common cap cannot know
+    assert (row["cost_usd"], row["cost_is_lower_bound"]) == (0.0, True)
+    month = {"lower_bound_at_proposed": True}
+    assert ledger.spend_of_all_since(EVER, **month) == row["proposed_cost_usd"] > 0.1
 
 
 # --- Limits, together with fuel/1
@@ -550,6 +761,8 @@ def test_with_nothing_configured_nobody_is_served():
         route(Provider(), policy=None)
     with pytest.raises(ValueError, match="model"):
         route(Provider(), models=[])
+    with pytest.raises(ValueError, match="max_output_tokens"):
+        route(Provider(), max_output_tokens=0)
     with pytest.raises(ValueError, match="origins"):
         route(Provider(), origins=[])
     with pytest.raises(TypeError):
@@ -638,10 +851,44 @@ def test_a_connection_that_drops_is_an_answer_that_broke_off():
     assert rows(ledger)[0]["cost_is_lower_bound"] is True
 
 
+def test_an_outage_uses_up_nobody_s_cap():
+    pytest.importorskip("httpx")
+    ledger = UsageLedger({}, overall=total_cap(0.2))
+    own = credit_cap(0.2, lower_bound_at_proposed=True)
+    down = GeminiWire(base_url="http://127.0.0.1:9/v1")
+    app = route(None, ledger, own, wire=down)
+    assert {ask(app).status for _ in range(5)} == {503}
+    assert ask(route(Provider(*HELLO), ledger, own)).status == 200
+
+
+def test_what_a_provider_sends_back_is_not_logged_by_the_transport(caplog):
+    caplog.set_level(logging.DEBUG)
+    echo = f"HTTP/1.1 403 bad {KEY}\r\nX-Key: {KEY}\r\nContent-Length: 0\r\n\r\n"
+    r, _, _ = over_http([echo.encode()])
+    assert r.status == 503 and KEY not in r.body + caplog.text
+    logging.getLogger("httpx").info("a client of the host's own")
+    assert "of the host's own" in caplog.text
+
+
+def test_the_shipped_transport_s_limits(monkeypatch):
+    """No other limit than the one on being reached; no redirect, no proxy."""
+    httpx = pytest.importorskip("httpx")
+    given, client = {}, httpx.AsyncClient
+
+    def spy(**options):
+        given.update(options)
+        return client(**options)
+
+    monkeypatch.setattr(httpx, "AsyncClient", spy)
+    ask(route(None, wire=GeminiWire(base_url="http://127.0.0.1:9/v1")))
+    assert given["timeout"] == httpx.Timeout(None, connect=10)
+    assert (given["follow_redirects"], given["trust_env"]) == (False, False)
+
+
 def test_a_provider_that_is_not_there_is_not_quoted(caplog):
     pytest.importorskip("httpx")
     r = ask(route(None, wire=GeminiWire(base_url="http://127.0.0.1:9/v1")))
-    assert r.status == 502 and "127.0.0.1" not in r.body + caplog.text
+    assert r.status == 503 and "127.0.0.1" not in r.body + caplog.text
 
 
 def test_the_default_transport_says_what_it_needs(monkeypatch):

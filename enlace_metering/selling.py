@@ -119,6 +119,8 @@ class Usage:
     input_tokens: int = 0
     output_tokens: int = 0
     finish_reason: str = "stop"
+    #: How many of the input tokens the provider had in a cache, if it bills them less.
+    cached_tokens: int = 0
 
 
 @dataclass(frozen=True)
@@ -135,10 +137,11 @@ Price = Callable[[str, Usage], float]
 
 @dataclass(frozen=True)
 class Said:
-    """What one piece of an answer says: the *text* it holds, and the *usage* so far, if
-    it tells. *covers*: the usage counts all that was said until now, this text too."""
+    """What one piece of an answer says: the *text* it holds, if it holds any of the
+    answer, and the *usage* so far, if it tells. *covers*: the usage counts all that was
+    said until now, this text too."""
 
-    text: str = ""
+    text: Optional[str] = None
     usage: Optional[Usage] = None
     covers: bool = True
 
@@ -156,6 +159,9 @@ class Sale:
         said: what a piece says; it raises for one that is no piece.
         passed: whether a piece goes on to whoever listens.
         end: makes the last piece out of the :class:`Finish`.
+        free_until_first: the provider bills nothing for a call that is stopped before
+            its first piece. The person then pays nothing; a cap that counts the most a
+            call can have cost still does.
     """
 
     tool: str
@@ -166,6 +172,7 @@ class Sale:
     said: Callable[[Any], Said]
     passed: Callable[[Any], bool] = lambda piece: True
     end: Callable[[Finish], Any] = lambda finish: finish
+    free_until_first: bool = False
 
 
 @asynccontextmanager
@@ -277,9 +284,11 @@ def _amount(value: Any, *, what: str) -> float:
 
 def _checked_usage(used: Usage) -> Usage:
     """*used*, if its counts can be priced."""
-    for count in (used.input_tokens, used.output_tokens):
+    for count in (used.input_tokens, used.output_tokens, used.cached_tokens):
         if type(count) is not int or count < 0:
             raise ValueError("a usage counts tokens in whole numbers")
+    if used.cached_tokens > used.input_tokens:
+        raise ValueError("the cached tokens are some of the input tokens")
     return used
 
 
@@ -422,15 +431,13 @@ class Till:
                                 raise asyncio.TimeoutError from None
                             break
                         said = sale.said(piece)
-                        untold.append(said.text)
-                        room -= len(said.text)
                         if said.usage is not None:
-                            told, used = used, _checked_usage(said.usage)
-                            if said.covers:
-                                untold = []
-                            elif told is not None:  # what was told before still holds
-                                wrote = max(told.output_tokens, used.output_tokens)
-                                used = replace(used, output_tokens=wrote)
+                            used = _checked_usage(said.usage)
+                        if said.text is not None:
+                            untold.append(said.text)
+                            room -= len(said.text)
+                        if said.usage is not None and said.covers:
+                            untold = []
                         if too_late():
                             raise asyncio.TimeoutError
                         if sale.passed(piece):
@@ -540,13 +547,14 @@ class Till:
         fields: dict = {"status": "done" if ended else "error"}
         if not ended and "error" not in row:
             fields["error"] = "cancelled"
-        exact = ended and used is not None and not any(untold)
+        exact = ended and used is not None and not any(untold) and not overran
         if not exact:
             fields["cost_is_lower_bound"] = True
-            if not ended and not stopped and used is None and not untold:
+            nothing_said = not ended and used is None and not untold
+            if nothing_said and (sale.free_until_first or not stopped):
                 if refused:  # and so it said: this is no guess
                     fields["most_cost_usd"] = 0.0
-                return {**fields, "cost_usd": 0.0}  # by the provider, before any work
+                return {**fields, "cost_usd": 0.0}  # it did no work, as far as is known
         try:
             if not exact:
                 told = used or Usage()
@@ -565,6 +573,8 @@ class Till:
             "input_tokens": used.input_tokens,
             "output_tokens": used.output_tokens,
         }
+        if used.cached_tokens:
+            tokens["cached_tokens"] = used.cached_tokens
         return {**fields, **tokens, "cost_usd": cost}
 
     def _settle(self, row: dict, fields: dict) -> None:

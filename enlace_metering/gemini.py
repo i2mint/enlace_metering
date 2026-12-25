@@ -17,13 +17,13 @@ event is dropped.
 from __future__ import annotations
 
 import json
-import math
 import re
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, AsyncIterator, Callable, Mapping, Optional, Sequence
 from urllib.parse import parse_qs
 
-from .chat import ChatAsk, Outgoing, Piece
+from .chat import ChatAsk, Incoming, Outgoing, Piece, sse_data
 from .selling import FuelRefused, Said, Usage
+from .web import event, read_json
 
 _PATH = re.compile(r"/models/([^/:]+):streamGenerateContent")
 
@@ -56,11 +56,12 @@ def _of_kind(kind: Callable[[Any], bool]) -> Shape:
 
 def _is_number(value) -> bool:
     real = isinstance(value, (int, float)) and not isinstance(value, bool)
-    return real and math.isfinite(value)
+    return real and abs(value) < 1e12  # nor is NaN
 
 
 _text = _of_kind(lambda v: isinstance(v, str))
 _word = _of_kind(lambda v: isinstance(v, str) and re.fullmatch(r"[A-Z0-9_]{1,64}", v))
+_level = _of_kind(lambda v: isinstance(v, str) and re.fullmatch(r"[A-Za-z_]{1,32}", v))
 _yes_no = _of_kind(lambda v: isinstance(v, bool))
 _number = _of_kind(_is_number)
 _whole = _of_kind(lambda v: type(v) is int)
@@ -156,7 +157,7 @@ REQUEST = _object(
         responseMimeType=_one_of("text/plain", "application/json"),
         responseSchema=_json,
         thinkingConfig=_object(
-            thinkingBudget=_whole, thinkingLevel=_text, includeThoughts=_yes_no
+            thinkingBudget=_whole, thinkingLevel=_level, includeThoughts=_yes_no
         ),
     ),
     safetySettings=_list_of(_object(category=_word, threshold=_word)),
@@ -194,10 +195,6 @@ ANSWER = _object(
 )
 
 
-def _refuse_constant(name: str):
-    raise ValueError(f"{name} is no JSON")
-
-
 class GeminiWire:
     """``POST /models/{model}:streamGenerateContent?alt=sse``, and nothing else of it.
 
@@ -207,6 +204,8 @@ class GeminiWire:
 
     #: The headers that Google's own clients add, for a page of another site.
     allow_headers = "content-type, x-goog-api-key, x-goog-api-client, user-agent"
+    #: As Google bills: https://ai.google.dev/gemini-api/docs/billing (December 2026).
+    free_until_first = True
 
     def __init__(
         self,
@@ -234,8 +233,8 @@ class GeminiWire:
         if model not in models:
             raise FuelRefused("model")
         try:
-            data = json.loads(body, parse_constant=_refuse_constant)
-        except (ValueError, RecursionError):
+            data = read_json(body)
+        except ValueError:
             raise _refused("The body must be JSON.") from None
         data = REQUEST(data, "body", True)
         if not data.get("contents"):
@@ -259,33 +258,48 @@ class GeminiWire:
         headers = {"content-type": "application/json", "x-goog-api-key": key}
         return Outgoing(url, headers, ask.body.encode())
 
-    def read(self, event: Any) -> Piece:
-        """One event of the answer: what is passed on, and what it tells of the usage.
+    async def read(self, answer: Incoming) -> AsyncIterator[Piece]:
+        """The events of the answer, and what they tell of the usage.
 
         Google says the usage of the whole answer so far in most events, and has no last
         mark: an answer has ended when an event says why, or that the prompt is blocked.
+        What was told once is not taken back by an event that leaves it out.
         """
-        if not isinstance(event, dict) or event.get("error"):
-            raise ConnectionError("the provider's stream broke")
-        kept = ANSWER(event, "event", False)
-        candidates = kept.get("candidates", [])[:1]  # one was asked for, one is counted
-        if candidates:
-            kept["candidates"] = candidates
-        else:
-            candidates = [{}]
-        parts = (candidates[0].get("content") or {}).get("parts") or []
-        told = kept.get("usageMetadata") or {}
-        usage = None
-        if "promptTokenCount" in told:
-            read = told["promptTokenCount"] + told.get("toolUsePromptTokenCount", 0)
-            wrote = told.get("candidatesTokenCount", 0)
-            usage = Usage(read, wrote + told.get("thoughtsTokenCount", 0))
-        blocked = (kept.get("promptFeedback") or {}).get("blockReason")
-        if blocked and "candidates" not in kept:  # told what it read, and not billed
-            return Piece(kept, Said(usage=Usage()), ended=True)
-        text = "".join(_written(part) for part in parts)
-        said = Said(text, usage, covers="candidatesTokenCount" in told)
-        return Piece(kept, said, bool(candidates[0].get("finishReason")))
+        if not answer.kind.lower().startswith("text/event-stream"):
+            raise ConnectionError("the provider did not answer with a stream")
+        ended, begun, told = False, False, {}
+        async for data in sse_data(answer.chunks):
+            said = read_json(data)
+            if not isinstance(said, dict) or said.get("error"):
+                raise ConnectionError("the provider's stream broke")
+            kept = ANSWER(said, "event", False)
+            candidates = kept.pop("candidates", [])[:1]  # one was asked for, and counts
+            if candidates:
+                kept["candidates"] = candidates
+            frame = event(kept) if kept else b""
+            now = kept.get("usageMetadata") or {}
+            if any(count < 0 for count in now.values()):
+                raise ValueError("a usage counts tokens in whole numbers")
+            blocked = (kept.get("promptFeedback") or {}).get("blockReason")
+            if (
+                blocked and not candidates and not begun
+            ):  # told what it read, not billed
+                yield Piece(frame, Said(usage=Usage()))
+                return
+            told = {
+                name: max(n, told.get(name, 0)) for name, n in {**told, **now}.items()
+            }
+            first = candidates[0] if candidates else {}
+            parts = (first.get("content") or {}).get("parts") or []
+            text = "".join(map(_written, parts)) if candidates else None
+            covers = "candidatesTokenCount" in now
+            yield Piece(frame, Said(text, _usage(told), covers=covers))
+            begun = begun or bool(candidates or told)
+            ended = ended or bool(first.get("finishReason") or blocked)
+            if ended and now:  # all is said, whether or not the connection closes
+                return
+        if not ended:
+            raise ConnectionError("the provider's stream broke off")
 
     def refusal(self, status: int) -> FuelRefused:
         """What the page is told of the provider's no.
@@ -305,6 +319,19 @@ class GeminiWire:
         """In the shape that Google's clients read."""
         said = {"message": refused.sentence, "status": refused.code.upper()}
         return {"error": {"code": refused.status, **said}}
+
+    def broken(self, refused: FuelRefused) -> bytes:
+        return event(self.error(refused))
+
+
+def _usage(told: Mapping[str, int]) -> Optional[Usage]:
+    """What was told so far; ``None`` before it says what it read."""
+    if "promptTokenCount" not in told:
+        return None
+    read = told["promptTokenCount"] + told.get("toolUsePromptTokenCount", 0)
+    wrote = told.get("candidatesTokenCount", 0) + told.get("thoughtsTokenCount", 0)
+    cached = min(told.get("cachedContentTokenCount", 0), read)
+    return Usage(read, wrote, cached_tokens=cached)
 
 
 def _written(part: Mapping[str, Any]) -> str:
