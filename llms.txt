@@ -8,10 +8,14 @@
 - [API reference](api.html.md): | enlace_metering | enlace_metering — usage tracking + credit/quota access-gating for enlace connect...
 - [enlace_metering](_autosummary/enlace_metering.html.md): enlace_metering — usage tracking + credit/quota access-gating for enlace connectors.
 - [enlace_metering.admission](_autosummary/enlace_metering.admission.html.md): Letting a call in, and closing its row: what every route that spends has in common.
+- [enlace_metering.chat](_autosummary/enlace_metering.chat.html.md): A provider’s own streaming chat, passed through to a page on the host’s key.
 - [enlace_metering.fuel](_autosummary/enlace_metering.fuel.html.md): Model calls sold as credits: the public wire fuel/1 over the ledger and the gate.
+- [enlace_metering.gemini](_autosummary/enlace_metering.gemini.html.md): Google’s streamGenerateContent, as far as a page may use it on somebody else’s key.
 - [enlace_metering.ledger](_autosummary/enlace_metering.ledger.html.md): Durable usage ledger — the recording half of metering.
 - [enlace_metering.policy](_autosummary/enlace_metering.policy.html.md): Access-gating policies — the enforcement half of metering (deny before spend).
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-25 21:46 UTC from commit 8cbacb9 on branch main, for enlace&#95;...
+- [enlace_metering.selling](_autosummary/enlace_metering.selling.html.md): One answer of a model, sold against the ledger, by whichever route it is asked.
+- [enlace_metering.web](_autosummary/enlace_metering.web.html.md): What a route for web pages needs, whatever it says to them.
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-25 22:19 UTC from commit 76a9ee9 on branch main, for enlace&#95;...
 
 ## Optional
 

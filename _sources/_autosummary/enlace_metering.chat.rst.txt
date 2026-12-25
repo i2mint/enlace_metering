@@ -1,0 +1,31 @@
+enlace\_metering.chat
+=====================
+
+.. automodule:: enlace_metering.chat
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      CHAT_TOOL
+      Transport
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      chat_app
+      httpx_transport
+      sse_data
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      ChatAsk
+      ChatWire
+      Incoming
+      Outgoing
+      Piece
+   

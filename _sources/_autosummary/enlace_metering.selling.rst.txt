@@ -1,0 +1,40 @@
+enlace\_metering.selling
+========================
+
+.. automodule:: enlace_metering.selling
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      DFLT_SILENCE_S
+      DFLT_AT_ONCE
+      FRAMING_TOKENS
+      MOST_CHARS_PER_TOKEN
+      REFUSALS
+      Price
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      most_tokens
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Caller
+      Finish
+      Said
+      Sale
+      Till
+      Usage
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      FuelRefused
+   

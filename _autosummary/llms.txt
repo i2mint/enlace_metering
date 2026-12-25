@@ -6,9 +6,13 @@
 
 - [enlace_metering](enlace_metering.html.md): enlace_metering — usage tracking + credit/quota access-gating for enlace connectors.
 - [enlace_metering.admission](enlace_metering.admission.html.md): Letting a call in, and closing its row: what every route that spends has in common.
+- [enlace_metering.chat](enlace_metering.chat.html.md): A provider’s own streaming chat, passed through to a page on the host’s key.
 - [enlace_metering.fuel](enlace_metering.fuel.html.md): Model calls sold as credits: the public wire fuel/1 over the ledger and the gate.
+- [enlace_metering.gemini](enlace_metering.gemini.html.md): Google’s streamGenerateContent, as far as a page may use it on somebody else’s key.
 - [enlace_metering.ledger](enlace_metering.ledger.html.md): Durable usage ledger — the recording half of metering.
 - [enlace_metering.policy](enlace_metering.policy.html.md): Access-gating policies — the enforcement half of metering (deny before spend).
+- [enlace_metering.selling](enlace_metering.selling.html.md): One answer of a model, sold against the ledger, by whichever route it is asked.
+- [enlace_metering.web](enlace_metering.web.html.md): What a route for web pages needs, whatever it says to them.
 
 ## Optional
 

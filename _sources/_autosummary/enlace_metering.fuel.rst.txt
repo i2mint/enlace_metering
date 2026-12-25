@@ -9,11 +9,7 @@ enlace\_metering.fuel
    .. autosummary::
    
       FUEL_WIRE
-      REFUSALS
-      PrincipalOf
-      GroupsOf
       CallModel
-      Price
    
    .. rubric:: Functions
 

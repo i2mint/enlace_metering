@@ -1,0 +1,34 @@
+enlace\_metering.web
+====================
+
+.. automodule:: enlace_metering.web
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      MAX_BODY
+      DFLT_BODY_S
+      PAGE_S
+      PrincipalOf
+      GroupsOf
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      event
+      page_app
+      read_json
+      signed_in_groups
+      signed_in_user
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      AnswerWire
+      Desk
+      Request
+   

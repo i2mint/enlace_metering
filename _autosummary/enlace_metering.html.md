@@ -18,6 +18,10 @@ research + sources are in the README):
   in, and close its row.
 - [`fuel`](enlace_metering.fuel.html.md#module-enlace_metering.fuel) — model calls sold as credits: an ASGI endpoint speaking
   the public wire `fuel/1`, gated and recorded by the two above. No dependency.
+- [`chat`](enlace_metering.chat.html.md#module-enlace_metering.chat) and [`gemini`](enlace_metering.gemini.html.md#module-enlace_metering.gemini) — a provider’s own
+  streaming chat, tools included, passed through on the host’s key (`[chat]` extra).
+- [`selling`](enlace_metering.selling.html.md#module-enlace_metering.selling) and [`web`](enlace_metering.web.html.md#module-enlace_metering.web) — what those two routes
+  share: one answer sold against the ledger, and one request of a web page.
 
 The core (policy + ledger) is **dependency-free**; the middleware is imported lazily,
 so `import enlace_metering` never requires `fastmcp`.
@@ -47,6 +51,64 @@ gate then blocks on already-accumulated usage, the “you’ve hit your limit”
 page the call comes from, where there is one ([`per_page()`](#enlace_metering.per_page)); `groups` are the
 names of the groups that the host puts this person in ([`per_group()`](#enlace_metering.per_group)).
 
+### *class* enlace_metering.GeminiWire(`*`, base_url='https://generativelanguage.googleapis.com/v1beta')
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+`POST /models/{model}:streamGenerateContent?alt=sse`, and nothing else of it.
+
+A page keeps the SDK it has, with this route as its base URL, and any text as its key.
+*base_url* is where the provider is.
+
+#### allow_headers *= 'content-type, x-goog-api-key, x-goog-api-client, user-agent'*
+
+The headers that Google’s own clients add, for a page of another site.
+
+#### asked(path, query, body, `*`, models, max_output_tokens)
+
+What the page asks, with a body of our own writing.
+
+* **Return type:**
+  [`ChatAsk`](enlace_metering.chat.html.md#enlace_metering.chat.ChatAsk)
+
+#### error(refused)
+
+In the shape that Google’s clients read.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+#### free_until_first *= True*
+
+//ai.google.dev/gemini-api/docs/billing (December 2026).
+
+* **Type:**
+  As Google bills
+* **Type:**
+  https
+
+#### *async* read(answer)
+
+The events of the answer, and what they tell of the usage.
+
+Google says the usage of the whole answer so far in most events, and has no last
+mark: an answer has ended when an event says why, or that the prompt is blocked.
+What was told once is not taken back by an event that leaves it out.
+
+* **Return type:**
+  [`AsyncIterator`](https://docs.python.org/3/library/typing.html#typing.AsyncIterator)[[`Piece`](enlace_metering.chat.html.md#enlace_metering.chat.Piece)]
+
+#### refusal(status)
+
+What the page is told of the provider’s no.
+
+Google bills no call that it answers with an error, nor one whose prompt it
+blocks ([https://ai.google.dev/gemini-api/docs/billing](https://ai.google.dev/gemini-api/docs/billing), seen in December 2026).
+For other unusual ends it may bill less than the usage it tells, never more.
+
+* **Return type:**
+  [`FuelRefused`](enlace_metering.selling.html.md#enlace_metering.selling.FuelRefused)
+
 ### *class* enlace_metering.MeteredModel(\*, ledger, call_model, price, models, policy=None, balance=None, credits_per_usd=None, label='Credits', max_output_tokens=1024, silence_s=120.0, at_once=4, count_tokens=<function most_tokens>, now=<function MeteredModel.<lambda>>)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
@@ -55,7 +117,7 @@ A `FuelHandler` that sells *call_model*’s answers against the ledger.
 
 * **Parameters:**
   * **ledger** ([`UsageLedger`](enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger)) – where every call is written, before it runs and once it ended.
-  * **call_model** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`Ask`](enlace_metering.fuel.html.md#enlace_metering.fuel.Ask)], [`AsyncIterator`](https://docs.python.org/3/library/typing.html#typing.AsyncIterator)[[`Union`](https://docs.python.org/3/library/typing.html#typing.Union)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Usage`](enlace_metering.fuel.html.md#enlace_metering.fuel.Usage)]]]) – runs a model on an `Ask` whose `model` and
+  * **call_model** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`Ask`](enlace_metering.fuel.html.md#enlace_metering.fuel.Ask)], [`AsyncIterator`](https://docs.python.org/3/library/typing.html#typing.AsyncIterator)[[`Union`](https://docs.python.org/3/library/typing.html#typing.Union)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Usage`](enlace_metering.selling.html.md#enlace_metering.selling.Usage)]]]) – runs a model on an `Ask` whose `model` and
     `max_output_tokens` are set by this class: an async generator of text, and
     of `Usage` whenever the provider tells it. It must keep to that
     `max_output_tokens`, which the credit was checked for. It refuses with
@@ -67,7 +129,7 @@ A `FuelHandler` that sells *call_model*’s answers against the ledger.
     did no work at nothing: raise `FuelRefused("busy")` or `"rate_limit"`
     then. One request for each call: an SDK that tries again by itself is billed
     for each, so turn that off.
-  * **price** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Usage`](enlace_metering.fuel.html.md#enlace_metering.fuel.Usage)], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – `(model, Usage) -> USD`. It must not fall when either count grows.
+  * **price** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Usage`](enlace_metering.selling.html.md#enlace_metering.selling.Usage)], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – `(model, Usage) -> USD`. It must not fall when either count grows.
   * **models** ([`Sequence`](https://docs.python.org/3/library/typing.html#typing.Sequence)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – the models a page may name; the first is used for any other name.
   * **policy** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]]) – a [`GatePolicy`](enlace_metering.policy.html.md#enlace_metering.policy.GatePolicy) over the most the call can
     cost (default: none but the balance).
@@ -197,6 +259,29 @@ A count-based quota (no cost model needed) — useful for free/rate-limited tool
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]
+
+### enlace_metering.chat_app(\*, wire, key, ledger, policy, price, models, origins, transport=None, balance=None, max_output_tokens=4096, count_tokens=<function most_tokens>, silence_s=120.0, longest_s=600.0, at_once=4, principal_of=<function signed_in_user>, groups_of=<function signed_in_groups>, max_body=262144, body_s=30.0, now=<function <lambda>>)
+
+The ASGI app that answers a chat on *wire*, for the pages of *origins*.
+
+* **Parameters:**
+  * **wire** ([`ChatWire`](enlace_metering.chat.html.md#enlace_metering.chat.ChatWire)) – the provider’s wire ([`GeminiWire`](enlace_metering.gemini.html.md#enlace_metering.gemini.GeminiWire)).
+  * **key** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – gives the host’s key, at each call. Without one the call is `busy`.
+  * **models** ([`Sequence`](https://docs.python.org/3/library/typing.html#typing.Sequence)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – the models that a page may name. Any other is refused, since the page
+    would show an answer of another model than it asked for. Name only models that
+    write text: *max_output_tokens* does not bound what a picture costs.
+  * **transport** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`Outgoing`](enlace_metering.chat.html.md#enlace_metering.chat.Outgoing)], [`AsyncContextManager`](https://docs.python.org/3/library/typing.html#typing.AsyncContextManager)[[`Incoming`](enlace_metering.chat.html.md#enlace_metering.chat.Incoming)]]]) – reaches the provider (default: `httpx_transport()`, which needs
+    `enlace_metering[chat]`).
+  * **count_tokens** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`int`](https://docs.python.org/3/builtins/functions.html#int)]) – the most tokens of a text; it is given the whole body.
+  * **longest_s** ([`float`](https://docs.python.org/3/builtins/functions.html#float)) – how long an answer may take, however much it goes on saying.
+  * **policy** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]) – give a cap with `lower_bound_at_proposed=True`. A call that is stopped
+    before its first event costs the person nothing, but counts in a cap over
+    everybody: a *balance*, or a cap without that flag, does not hold back
+    somebody who does that again and again.
+
+The others are those of [`MeteredModel`](enlace_metering.fuel.html.md#enlace_metering.fuel.MeteredModel) and
+[`fuel_app()`](enlace_metering.fuel.html.md#enlace_metering.fuel.fuel_app). A *policy* is asked for here:
+[`unlimited()`](enlace_metering.policy.html.md#enlace_metering.policy.unlimited) to only record.
 
 ### enlace_metering.credit_cap(usd_per_period, `*`, period='month', lower_bound_at_proposed=False, started_at_proposed=False)
 
@@ -419,7 +504,7 @@ escape its ledger prefix. Identity is case-insensitive (enlace_auth mints
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_metering.settle_abandoned(ledger, \*, older_than, tools=('fuel.complete', ), now=<function <lambda>>)
+### enlace_metering.settle_abandoned(ledger, \*, older_than, tools=('fuel.complete', 'chat.complete'), now=<function <lambda>>)
 
 Settle at nothing the calls that a process left at their highest price when it was
 killed, and say how many.
@@ -427,7 +512,8 @@ killed, and say how many.
 Nobody knows what they used, and the person did not end them. (A cap over everybody,
 [`total_cap()`](enlace_metering.policy.html.md#enlace_metering.policy.total_cap), goes on counting them.) *older_than*: longer
 than any call can last, or one that still runs is settled too. *tools*: whose calls,
-by the `tool` of their rows; name your MCP tools too when [`prepaid_balance()`](#enlace_metering.prepaid_balance)
+by the `tool` of their rows, by default the fuel endpoint’s and the
+chat’s ([`chat_app()`](enlace_metering.chat.html.md#enlace_metering.chat.chat_app)); name your MCP tools too when [`prepaid_balance()`](#enlace_metering.prepaid_balance)
 or a cap with `started_at_proposed` counts them. Run it when the server starts, or
 now and then.
 
@@ -477,6 +563,10 @@ Always allow — the meter still records, but nothing is gated (e.g. the owner).
 
 | [`admission`](enlace_metering.admission.html.md#module-enlace_metering.admission)   | Letting a call in, and closing its row: what every route that spends has in common.   |
 |-----------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|
+| [`chat`](enlace_metering.chat.html.md#module-enlace_metering.chat)             | A provider's own streaming chat, passed through to a page on the host's key.          |
 | [`fuel`](enlace_metering.fuel.html.md#module-enlace_metering.fuel)             | Model calls sold as credits: the public wire `fuel/1` over the ledger and the gate.   |
+| [`gemini`](enlace_metering.gemini.html.md#module-enlace_metering.gemini)         | Google's `streamGenerateContent`, as far as a page may use it on somebody else's key. |
 | [`ledger`](enlace_metering.ledger.html.md#module-enlace_metering.ledger)         | Durable usage ledger — the *recording* half of metering.                              |
 | [`policy`](enlace_metering.policy.html.md#module-enlace_metering.policy)         | Access-gating policies — the *enforcement* half of metering (deny before spend).      |
+| [`selling`](enlace_metering.selling.html.md#module-enlace_metering.selling)       | One answer of a model, sold against the ledger, by whichever route it is asked.       |
+| [`web`](enlace_metering.web.html.md#module-enlace_metering.web)               | What a route for web pages needs, whatever it says to them.                           |

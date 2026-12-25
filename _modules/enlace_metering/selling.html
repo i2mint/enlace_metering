@@ -1,0 +1,1371 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="alternate" type="text/markdown" href="selling.html.md">
+<link rel="describedby" href="../../llms.txt" type="text/markdown">
+    <title>enlace_metering.selling &#8212; enlace_metering</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d75fae25" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/epythet.css?v=3783b418" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../../_static/documentation_options.js?v=d45e8c67"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../_static/copybutton.js?v=fd10adb8"></script>
+    <script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.12.1/dist/mermaid.esm.min.mjs";
+
+
+
+
+
+const initStyles = () => {
+    const defaultStyle = document.createElement('style');
+    defaultStyle.textContent = "pre.mermaid {\n    /* Same as .mermaid-container > pre */\n    display: block;\n    width: 100%;\n}\n\npre.mermaid > svg {\n    /* Same as .mermaid-container > pre > svg */\n    height: 500px;\n    width: 100%;\n    max-width: 100% !important;\n}";
+    document.head.appendChild(defaultStyle);
+
+    const fullscreenStyle = document.createElement('style');
+    fullscreenStyle.textContent = ".mermaid-container {\n    position: relative;\n    display: flex;\n    flex-direction: row;\n    width: 100%;\n}\n\n.mermaid-container > pre {\n    display: block;\n    width: 100%;\n}\n\n.mermaid-container > pre > svg {\n    height: 500px;\n    width: 100%;\n    max-width: 100% !important;\n}\n\n.mermaid-fullscreen-btn {\n    position: absolute;\n    width: 28px;\n    height: 28px;\n    background: rgba(255, 255, 255, 0.95);\n    border: 1px solid rgba(0, 0, 0, 0.3);\n    border-radius: 4px;\n    cursor: pointer;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    transition: all 0.2s;\n    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);\n    font-size: 14px;\n    line-height: 1;\n    padding: 0;\n    color: #333;\n}\n\n.mermaid-fullscreen-btn:hover {\n    opacity: 100% !important;\n    background: rgba(255, 255, 255, 1);\n    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);\n    transform: scale(1.1);\n}\n\n.mermaid-fullscreen-btn.dark-theme {\n    background: rgba(50, 50, 50, 0.95);\n    border: 1px solid rgba(255, 255, 255, 0.3);\n    color: #e0e0e0;\n}\n\n.mermaid-fullscreen-btn.dark-theme:hover {\n    background: rgba(60, 60, 60, 1);\n    box-shadow: 0 3px 10px rgba(255, 255, 255, 0.2);\n}\n\n.mermaid-fullscreen-modal {\n    display: none;\n    position: fixed !important;\n    top: 0 !important;\n    left: 0 !important;\n    width: 95vw;\n    height: 100vh;\n    background: rgba(255, 255, 255, 0.98);\n    z-index: 9999;\n    padding: 20px;\n    overflow: auto;\n}\n\n.mermaid-fullscreen-modal.dark-theme {\n    background: rgba(0, 0, 0, 0.98);\n}\n\n.mermaid-fullscreen-modal.active {\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen {\n    position: relative;\n    width: 95vw;\n    height: 90vh;\n    max-width: 95vw;\n    max-height: 90vh;\n    background: white;\n    border-radius: 8px;\n    padding: 20px;\n    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);\n    overflow: auto;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen.dark-theme {\n    background: #1a1a1a;\n    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);\n}\n\n.mermaid-container-fullscreen pre.mermaid {\n    width: 100%;\n    height: 100%;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen .mermaid svg {\n    height: 100% !important;\n    width: 100% !important;\n    cursor: grab;\n}\n\n.mermaid-fullscreen-close {\n    position: fixed !important;\n    top: 20px !important;\n    right: 20px !important;\n    width: 40px;\n    height: 40px;\n    background: rgba(255, 255, 255, 0.95);\n    border: 1px solid rgba(0, 0, 0, 0.2);\n    border-radius: 50%;\n    cursor: pointer;\n    z-index: 10000;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);\n    transition: all 0.2s;\n    font-size: 24px;\n    line-height: 1;\n    color: #333;\n}\n\n.mermaid-fullscreen-close:hover {\n    background: white;\n    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);\n    transform: scale(1.1);\n}\n\n.mermaid-fullscreen-close.dark-theme {\n    background: rgba(50, 50, 50, 0.95);\n    border: 1px solid rgba(255, 255, 255, 0.2);\n    color: #e0e0e0;\n}\n\n.mermaid-fullscreen-close.dark-theme:hover {\n    background: rgba(60, 60, 60, 1);\n    box-shadow: 0 6px 16px rgba(255, 255, 255, 0.2);\n}\n\n.mermaid-fullscreen-modal .mermaid-fullscreen-btn {\n    display: none !important;\n}";
+    document.head.appendChild(fullscreenStyle);
+}
+
+// Detect if page has dark background
+const isDarkTheme = () => {
+    // We use a set of heuristics:
+    // 1. Check for common dark mode classes or attributes
+    // 2. Check computed background color brightness
+    if (document.documentElement.classList.contains('dark') ||
+        document.documentElement.getAttribute('data-theme') === 'dark' ||
+        document.body.classList.contains('dark') ||
+        document.body.getAttribute('data-theme') === 'dark') {
+        // console.log("Dark theme detected via class/attribute");
+        return true;
+    }
+    if (document.documentElement.classList.contains('light') ||
+        document.documentElement.getAttribute('data-theme') === 'light' ||
+        document.body.classList.contains('light') ||
+        document.body.getAttribute('data-theme') === 'light') {
+        // console.log("Light theme detected via class/attribute");
+        return false;
+    }
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        // console.log("Dark theme detected via prefers-color-scheme");
+        return true;
+    }
+    const bgColor = window.getComputedStyle(document.body).backgroundColor;
+    const match = bgColor.match(/rgb\((\d+),\s*(\d+),\s*(\d+)/);
+    if (match) {
+        const r = parseInt(match[1]);
+        const g = parseInt(match[2]);
+        const b = parseInt(match[3]);
+        const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+        // console.log("Background color brightness:", brightness);
+        return brightness < 128;
+    }
+    // console.log("No dark or light theme detected, defaulting to light theme");
+    return false;
+};
+
+let darkTheme = isDarkTheme();
+let modal = null;
+let modalContent = null;
+let previousScrollOffset = [window.scrollX, window.scrollY];
+let _lazyObserver = null;
+let _renderQueue = Promise.resolve();
+let closeModal = () => {};
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal?.classList.contains('active')) {
+        closeModal();
+    }
+});
+
+// Apply d3 zoom to each SVG. Idempotent: an SVG already wrapped is skipped,
+// so this is safe to call both for the initial batch and for diagrams that
+// render lazily once they become visible.
+const addZoomToSvgs = (svgs) => {
+    svgs.each(function() {
+        if (this.getAttribute('data-zoom-applied') === 'true') return;
+        var svg = d3.select(this);
+        svg.html("<g class='wrapper'>" + svg.html() + "</g>");
+        var inner = svg.select("g");
+        var zoom = d3.zoom().on("zoom", function(event) {
+            inner.attr("transform", event.transform);
+        });
+        svg.call(zoom);
+        this.setAttribute('data-zoom-applied', 'true');
+    });
+};
+
+const runMermaid = async (rerun) => {
+    console.log("Running mermaid diagrams, rerun =", rerun);
+    // clear all existing mermaid charts
+    let all_mermaids = document.querySelectorAll(".mermaid");
+
+    if (rerun) {
+        // Disconnect any previous lazy rendering observer
+        if (_lazyObserver) {
+            _lazyObserver.disconnect();
+            _lazyObserver = null;
+        }
+
+        all_mermaids.forEach((el) => {
+            el.removeAttribute('data-mermaid-deferred');
+            el.removeAttribute('data-mermaid-render-failed');
+            if(!el.hasAttribute("data-original-code")) {
+                // store original code
+                // console.log(`Storing original code for first run: `, el.innerHTML);
+                el.setAttribute('data-original-code', el.innerHTML);
+            }
+            if(el.getAttribute("data-processed") === "true") {
+                // remove and restore original
+                el.removeAttribute("data-processed");
+                // console.log(`Restoring original code for re-run: `, el.getAttribute('data-original-code'));
+                el.innerHTML = el.getAttribute('data-original-code');
+            } else {
+                // store original code
+                // console.log(`Storing original code for re-run: `, el.innerHTML);
+                el.setAttribute('data-original-code', el.innerHTML);
+            }
+        });
+
+        // Separate visible and hidden elements. Mermaid's layout engine measures
+        // text dimensions via the DOM, which fails for elements hidden by a parent
+        // (e.g., Reveal.js non-active slides, sphinx-design unopened tabs),
+        // producing broken SVGs. Render visible elements now, defer hidden ones.
+        const visible = [];
+        const hidden = [];
+        all_mermaids.forEach((el) => {
+            // offsetParent is null for display:none ancestors.
+            // getClientRects().length > 0 catches position:fixed elements
+            // (which also have null offsetParent but are still visible).
+            if (el.offsetParent !== null || el.getClientRects().length > 0) {
+                visible.push(el);
+            } else {
+                hidden.push(el);
+                el.setAttribute('data-mermaid-deferred', 'true');
+            }
+        });
+
+        if (visible.length > 0) {
+            try {
+                await mermaid.run({ nodes: visible });
+            } catch (e) {
+                console.error("Mermaid rendering failed:", e);
+            }
+        }
+
+        // Lazily render hidden elements when they become visible.
+        // Uses a promise chain (_renderQueue) to serialize rendering,
+        // since IntersectionObserver may report multiple entries at once
+        // and mermaid.run() is not safe to call concurrently.
+        if (hidden.length > 0) {
+            if (typeof IntersectionObserver === 'undefined') {
+                console.warn("IntersectionObserver not available; hidden mermaid diagrams will not render.");
+            } else {
+                _renderQueue = Promise.resolve();
+                _lazyObserver = new IntersectionObserver((entries) => {
+                    for (const entry of entries) {
+                        if (entry.isIntersecting && entry.target.getAttribute("data-processed") !== "true") {
+                            _lazyObserver.unobserve(entry.target);
+                            const el = entry.target;
+                            _renderQueue = _renderQueue.then(async () => {
+                                try {
+                                    await mermaid.run({ nodes: [el] });
+                                    el.removeAttribute('data-mermaid-deferred');
+                                    // Apply zoom to the now-rendered diagram, matching
+                                    // the decoration visible diagrams receive.
+                                    if (false) {
+                                        addZoomToSvgs(d3.selectAll("").select(function() {
+                                            return this.querySelector("svg");
+                                        }));
+                                    }
+                                } catch (e) {
+                                    console.error("Mermaid deferred rendering failed:", e);
+                                    el.removeAttribute('data-mermaid-deferred');
+                                    el.setAttribute('data-mermaid-render-failed', 'true');
+                                }
+                            });
+                        }
+                    }
+                });
+                hidden.forEach((el) => _lazyObserver.observe(el));
+            }
+        }
+    }
+
+    all_mermaids = document.querySelectorAll(".mermaid");
+    // Exclude deferred (hidden) and render-failed elements from completion checks
+    const mermaids_active = document.querySelectorAll(".mermaid:not([data-mermaid-deferred]):not([data-mermaid-render-failed])");
+    const mermaids_processed = document.querySelectorAll(".mermaid:not([data-mermaid-deferred]):not([data-mermaid-render-failed])[data-processed='true']");
+
+    if (false) {
+        const mermaids_to_add_zoom = 0 === -1 ? mermaids_active.length : 0;
+        if(mermaids_to_add_zoom > 0) {
+            var svgs = d3.selectAll("").select(function() {
+                return this.querySelector("svg");
+            });
+            // Wait until every active (visible) diagram has rendered. Deferred
+            // diagrams are excluded, so a fixed d3_node_count that counts a
+            // hidden diagram no longer loops forever waiting for its SVG.
+            if(mermaids_active.length !== mermaids_processed.length) {
+                setTimeout(() => runMermaid(false), 200);
+                return;
+            }
+            addZoomToSvgs(svgs);
+        }
+    } else if(mermaids_active.length !== mermaids_processed.length) {
+        // Wait for mermaid to process all diagrams
+        setTimeout(() => runMermaid(false), 200);
+        return;
+    }
+
+    // Stop here if not adding fullscreen capability
+    if (!true) return;
+
+    if (modal !== null ) {
+        // Destroy existing modal
+        modal.remove();
+        modal = null;
+        modalContent = null;
+    }
+
+    modal = document.createElement('div');
+    modal.className = 'mermaid-fullscreen-modal' + (darkTheme ? ' dark-theme' : '');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', 'Fullscreen diagram viewer');
+    modal.innerHTML = `
+        <button class="mermaid-fullscreen-close${darkTheme ? ' dark-theme' : ''}" aria-label="Close fullscreen">✕</button>
+        <div class="mermaid-container-fullscreen${darkTheme ? ' dark-theme' : ''}"></div>
+    `;
+    document.body.appendChild(modal);
+
+    modalContent = modal.querySelector('.mermaid-container-fullscreen');
+    const closeBtn = modal.querySelector('.mermaid-fullscreen-close');
+
+    closeModal = () => {
+        modal.classList.remove('active');
+        modalContent.innerHTML = '';
+        document.body.style.overflow = ''
+        window.scrollTo({left: previousScrollOffset[0], top: previousScrollOffset[1], behavior: 'instant'});
+    };
+
+    closeBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+    document.querySelectorAll('.mermaid').forEach((mermaidDiv) => {
+        if (mermaidDiv.parentNode.classList.contains('mermaid-container') ||
+            mermaidDiv.closest('.mermaid-fullscreen-modal')) {
+            // Already processed, adjust button class if needed
+            const existingBtn = mermaidDiv.parentNode.querySelector('.mermaid-fullscreen-btn');
+            if (existingBtn) {
+                existingBtn.className = 'mermaid-fullscreen-btn' + (darkTheme ? ' dark-theme' : '');
+            }
+            return;
+        }
+
+        const container = document.createElement('div');
+        container.className = 'mermaid-container';
+        mermaidDiv.parentNode.insertBefore(container, mermaidDiv);
+        container.appendChild(mermaidDiv);
+
+        const fullscreenBtn = document.createElement('button');
+        fullscreenBtn.className = 'mermaid-fullscreen-btn' + (darkTheme ? ' dark-theme' : '');
+        fullscreenBtn.setAttribute('aria-label', 'View diagram in fullscreen');
+        fullscreenBtn.textContent = "\u26f6";
+        fullscreenBtn.style.opacity = "50%";
+
+        // Calculate dynamic position based on diagram's margin and padding
+        const diagramStyle = window.getComputedStyle(mermaidDiv);
+        const marginTop = parseFloat(diagramStyle.marginTop) || 0;
+        const marginRight = parseFloat(diagramStyle.marginRight) || 0;
+        const paddingTop = parseFloat(diagramStyle.paddingTop) || 0;
+        const paddingRight = parseFloat(diagramStyle.paddingRight) || 0;
+        fullscreenBtn.style.top = `${marginTop + paddingTop + 4}px`;
+        fullscreenBtn.style.right = `${marginRight + paddingRight + 4}px`;
+
+        fullscreenBtn.addEventListener('click', () => {
+            previousScrollOffset = [window.scrollX, window.scrollY];
+            const clone = mermaidDiv.cloneNode(true);
+            modalContent.innerHTML = '';
+            modalContent.appendChild(clone);
+
+            const svg = clone.querySelector('svg');
+            if (svg) {
+                svg.removeAttribute('width');
+                svg.removeAttribute('height');
+                svg.style.width = '100%';
+                svg.style.height = 'auto';
+                svg.style.maxWidth = '100%';
+                svg.style.display = 'block';
+
+                if (false) {
+                    setTimeout(() => {
+                        const g = svg.querySelector('g');
+                        if (g) {
+                            var svgD3 = d3.select(svg);
+                            svgD3.html("<g class='wrapper'>" + svgD3.html() + "</g>");
+                            var inner = svgD3.select("g");
+                            var zoom = d3.zoom().on("zoom", function(event) {
+                                inner.attr("transform", event.transform);
+                            });
+                            svgD3.call(zoom);
+                        }
+                    }, 100);
+                }
+            }
+
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        });
+        container.appendChild(fullscreenBtn);
+    });
+};
+
+
+
+const load = async () => {
+    initStyles();
+
+
+    await runMermaid(true);
+
+    const reRunIfThemeChanges = async () => {
+        const newDarkTheme = isDarkTheme();
+        if (newDarkTheme !== darkTheme) {
+            darkTheme = newDarkTheme;
+            console.log("Theme change detected, re-running mermaid with", darkTheme ? "dark" : "default", "theme");
+            await mermaid.initialize(
+                {...{"startOnLoad": false},
+                ...{ darkMode: darkTheme, theme: darkTheme ? "dark" : "default" },
+                }
+            );
+            await runMermaid(true);
+        }
+    };
+
+    // Update theme classes when theme changes
+    const themeObserver = new MutationObserver(reRunIfThemeChanges);
+    themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme']
+    });
+    themeObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme']
+    });
+};
+
+
+
+
+
+console.log("Initializing mermaid with", darkTheme ? "dark" : "default", "theme");
+mermaid.initialize(
+    {...{"startOnLoad": false},
+    ...{ darkMode: darkTheme, theme: darkTheme ? "dark" : "default" },
+    }
+);
+
+window.addEventListener("load", load);
+window.runMermaid = runMermaid;</script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_modules/enlace_metering/selling';</script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.0.1" />
+  
+    
+    <script src="../../_static/searchtools.js"></script>
+    <script src="../../_static/language_data.js"></script>
+    <script src="../../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">enlace_metering</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/i2mint/enlace_metering" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+        
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar hide-on-wide">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/i2mint/enlace_metering" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../index.html" class="nav-link">Module code</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">enlace_metering.selling</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <h1>Source code for enlace_metering.selling</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""One answer of a model, sold against the ledger, by whichever route it is asked.</span>
+
+<span class="sd">:class:`Till` lets a call in (:mod:`~enlace_metering.admission`), passes the pieces of the</span>
+<span class="sd">answer on while it counts them, and settles the call's row with what was used, however the</span>
+<span class="sd">answer ends. It knows no wire: a route tells it in a :class:`Sale` how to start the answer</span>
+<span class="sd">and what each piece says (:class:`Said`). :mod:`~enlace_metering.fuel` and</span>
+<span class="sd">:mod:`~enlace_metering.chat` are two such routes.</span>
+
+<span class="sd">Also here is what a route needs to run a provider safely inside a web request: time limits</span>
+<span class="sd">and cancels that a provider cannot hide, and refusals that carry none of its words.</span>
+<span class="sd">"""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">contextvars</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">weakref</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">concurrent.futures</span><span class="w"> </span><span class="kn">import</span> <span class="n">Future</span><span class="p">,</span> <span class="n">ThreadPoolExecutor</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">asynccontextmanager</span><span class="p">,</span> <span class="n">contextmanager</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">replace</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timezone</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">AsyncIterator</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Collection</span><span class="p">,</span> <span class="n">Hashable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">.admission</span><span class="w"> </span><span class="kn">import</span> <span class="n">NotAdmitted</span><span class="p">,</span> <span class="n">admit</span><span class="p">,</span> <span class="n">settle</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.ledger</span><span class="w"> </span><span class="kn">import</span> <span class="n">UsageLedger</span><span class="p">,</span> <span class="n">safe_principal</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.policy</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">Decision</span><span class="p">,</span>
+    <span class="n">GatePolicy</span><span class="p">,</span>
+    <span class="n">GateRequest</span><span class="p">,</span>
+    <span class="n">balance_gate</span><span class="p">,</span>
+    <span class="n">require_all</span><span class="p">,</span>
+    <span class="n">unlimited</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
+
+<span class="c1">#: How long a model may stay silent before the call is given up, in seconds.</span>
+<span class="n">DFLT_SILENCE_S</span> <span class="o">=</span> <span class="mf">120.0</span>
+<span class="c1">#: How many calls of one person run side by side.</span>
+<span class="n">DFLT_AT_ONCE</span> <span class="o">=</span> <span class="mi">4</span>
+<span class="c1">#: Tokens that a provider may add around the texts it is given.</span>
+<span class="n">FRAMING_TOKENS</span> <span class="o">=</span> <span class="mi">64</span>
+<span class="c1">#: An answer with more characters than this for each token it was allowed is not keeping</span>
+<span class="c1">#: to ``max_output_tokens``: it is cut there.</span>
+<span class="n">MOST_CHARS_PER_TOKEN</span> <span class="o">=</span> <span class="mi">64</span>
+<span class="c1">#: Where the ledger, the policy and the balance are asked, apart from the host's threads.</span>
+<span class="n">_THREADS</span> <span class="o">=</span> <span class="n">ThreadPoolExecutor</span><span class="p">(</span><span class="n">max_workers</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">thread_name_prefix</span><span class="o">=</span><span class="s2">"enlace-fuel"</span><span class="p">)</span>
+
+<span class="c1">#: What ends a program, or a task, and is never taken for a provider's error.</span>
+<span class="n">_ENDS</span> <span class="o">=</span> <span class="p">(</span><span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span><span class="p">,</span> <span class="ne">KeyboardInterrupt</span><span class="p">,</span> <span class="ne">SystemExit</span><span class="p">)</span>
+<span class="c1">#: The tasks of answers that were given up: a provider may turn a cancel into an error of</span>
+<span class="c1">#: its own, and one that we caused is not one that costs nothing.</span>
+<span class="n">_given_up</span><span class="p">:</span> <span class="s2">"weakref.WeakSet"</span> <span class="o">=</span> <span class="n">weakref</span><span class="o">.</span><span class="n">WeakSet</span><span class="p">()</span>
+
+<span class="c1">#: The refusals that say the provider did no work. (To decline, it read the prompt.)</span>
+<span class="n">_NOT_RUN</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"rate_limit"</span><span class="p">,</span> <span class="s2">"busy"</span><span class="p">,</span> <span class="s2">"no_credit"</span><span class="p">,</span> <span class="s2">"no_source"</span><span class="p">,</span> <span class="s2">"model"</span><span class="p">)</span>
+<span class="c1">#: What each refusal code is as an HTTP status, before a stream starts, and the one</span>
+<span class="c1">#: sentence that goes with it. A provider's own words are never sent.</span>
+<span class="n">REFUSALS</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"no_source"</span><span class="p">:</span> <span class="p">(</span><span class="mi">403</span><span class="p">,</span> <span class="s2">"This page may not use this endpoint."</span><span class="p">),</span>
+    <span class="s2">"no_credit"</span><span class="p">:</span> <span class="p">(</span><span class="mi">402</span><span class="p">,</span> <span class="s2">"There is not enough credit left for this call."</span><span class="p">),</span>
+    <span class="s2">"rate_limit"</span><span class="p">:</span> <span class="p">(</span><span class="mi">429</span><span class="p">,</span> <span class="s2">"The limit for now is reached."</span><span class="p">),</span>
+    <span class="s2">"model"</span><span class="p">:</span> <span class="p">(</span><span class="mi">400</span><span class="p">,</span> <span class="s2">"This model cannot be used."</span><span class="p">),</span>
+    <span class="s2">"declined"</span><span class="p">:</span> <span class="p">(</span><span class="mi">422</span><span class="p">,</span> <span class="s2">"The model declined to answer."</span><span class="p">),</span>
+    <span class="s2">"busy"</span><span class="p">:</span> <span class="p">(</span><span class="mi">503</span><span class="p">,</span> <span class="s2">"The service cannot answer now."</span><span class="p">),</span>
+    <span class="s2">"failed"</span><span class="p">:</span> <span class="p">(</span><span class="mi">502</span><span class="p">,</span> <span class="s2">"The call failed."</span><span class="p">),</span>
+<span class="p">}</span>
+<span class="n">_FINISH_REASONS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"stop"</span><span class="p">,</span> <span class="s2">"length"</span><span class="p">,</span> <span class="s2">"content-filter"</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="FuelRefused">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.selling.html#enlace_metering.fuel.FuelRefused">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">FuelRefused</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""A call that is not answered, with the wire's *code* (one of :data:`REFUSALS`).</span>
+<span class="sd">    *sentence*, if given, is what the page is told. *no_work*: whether it says that the</span>
+<span class="sd">    provider did nothing that it bills; by default its code tells.</span>
+
+<span class="sd">    &gt;&gt;&gt; FuelRefused("no_credit").status, FuelRefused("what?").code</span>
+<span class="sd">    (402, 'failed')</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">code</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">status</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">sentence</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">no_work</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">code</span> <span class="o">=</span> <span class="n">code</span> <span class="k">if</span> <span class="n">code</span> <span class="ow">in</span> <span class="n">REFUSALS</span> <span class="k">else</span> <span class="s2">"failed"</span>
+        <span class="n">dflt_status</span><span class="p">,</span> <span class="n">dflt_sentence</span> <span class="o">=</span> <span class="n">REFUSALS</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">code</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">sentence</span> <span class="o">=</span> <span class="n">sentence</span> <span class="ow">or</span> <span class="n">dflt_sentence</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">status</span> <span class="ow">or</span> <span class="n">dflt_status</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">no_work</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">code</span> <span class="ow">in</span> <span class="n">_NOT_RUN</span> <span class="k">if</span> <span class="n">no_work</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">no_work</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">code</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="Caller">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.selling.html#enlace_metering.fuel.Caller">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Caller</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Who is asking: the signed-in *principal*, on a page of *origin*, in *groups*."""</span>
+
+    <span class="n">principal</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">origin</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">groups</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span></div>
+
+
+
+<div class="viewcode-block" id="Usage">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.selling.html#enlace_metering.fuel.Usage">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Usage</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What a call used so far, in tokens. A model may say it several times: the last</span>
+<span class="sd">    one counts, and a text that comes after it is counted on top. *finish_reason* is ``stop``, ``length`` or ``content-filter``.</span>
+
+<span class="sd">    One that thinks before it speaks should say it as it goes: nothing else tells what a</span>
+<span class="sd">    call that is given up had used by then."""</span>
+
+    <span class="n">input_tokens</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">output_tokens</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">finish_reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"stop"</span>
+    <span class="c1">#: How many of the input tokens the provider had in a cache, if it bills them less.</span>
+    <span class="n">cached_tokens</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span></div>
+
+
+
+<div class="viewcode-block" id="Finish">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.selling.html#enlace_metering.fuel.Finish">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Finish</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The end of an answer: what the wire's ``finish`` event says."""</span>
+
+    <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"stop"</span>
+    <span class="n">metadata</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span></div>
+
+
+
+<span class="c1">#: What a call costs, in USD, given the model and what was used.</span>
+<span class="n">Price</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Usage</span><span class="p">],</span> <span class="nb">float</span><span class="p">]</span>
+
+
+<div class="viewcode-block" id="Said">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.selling.html#enlace_metering.fuel.Said">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Said</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What one piece of an answer says: the *text* it holds, if it holds any of the</span>
+<span class="sd">    answer, and the *usage* so far, if it tells. *covers*: the usage counts all that was</span>
+<span class="sd">    said until now, this text too."""</span>
+
+    <span class="n">text</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">usage</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Usage</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">covers</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span></div>
+
+
+
+<div class="viewcode-block" id="Sale">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.selling.html#enlace_metering.fuel.Sale">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Sale</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""One answer to be sold: what it can use at the most, and how to run it.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        tool: what the call is in the ledger.</span>
+<span class="sd">        model: the model, as *price* knows it.</span>
+<span class="sd">        max_output_tokens: the most it may write; the provider must be told the same.</span>
+<span class="sd">        read: the most tokens that it reads. Called in a thread, before anything runs.</span>
+<span class="sd">        pieces: starts the answer. Closed when nobody listens any more.</span>
+<span class="sd">        said: what a piece says; it raises for one that is no piece.</span>
+<span class="sd">        passed: whether a piece goes on to whoever listens.</span>
+<span class="sd">        end: makes the last piece out of the :class:`Finish`.</span>
+<span class="sd">        free_until_first: the provider bills nothing for a call that is stopped before</span>
+<span class="sd">            its first piece. The person then pays nothing; a cap that counts the most a</span>
+<span class="sd">            call can have cost still does.</span>
+<span class="sd">    """</span>
+
+    <span class="n">tool</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">model</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">max_output_tokens</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">read</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">int</span><span class="p">]</span>
+    <span class="n">pieces</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">Any</span><span class="p">]]</span>
+    <span class="n">said</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Any</span><span class="p">],</span> <span class="n">Said</span><span class="p">]</span>
+    <span class="n">passed</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Any</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">piece</span><span class="p">:</span> <span class="kc">True</span>
+    <span class="n">end</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Finish</span><span class="p">],</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">finish</span><span class="p">:</span> <span class="n">finish</span>
+    <span class="n">free_until_first</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span></div>
+
+
+
+<span class="nd">@asynccontextmanager</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_closed_after</span><span class="p">(</span><span class="n">pieces</span><span class="p">:</span> <span class="n">AsyncIterator</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""*pieces*, closed at the end if they can be: a plain iterator cannot. What goes</span>
+<span class="sd">    wrong in the closing is logged, and changes nothing of how the answer ended; a cancel</span>
+<span class="sd">    that comes meanwhile is passed on, whatever the closing makes of it."""</span>
+    <span class="n">before</span> <span class="o">=</span> <span class="n">_cancels</span><span class="p">()</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">yield</span> <span class="n">pieces</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="n">close</span><span class="p">,</span> <span class="n">failure</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">pieces</span><span class="p">,</span> <span class="s2">"aclose"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="kc">None</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">close</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">await</span> <span class="n">close</span><span class="p">()</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">KeyboardInterrupt</span><span class="p">,</span> <span class="ne">SystemExit</span><span class="p">):</span>
+            <span class="k">raise</span>
+        <span class="k">except</span> <span class="ne">BaseException</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - as in a task group's</span>
+            <span class="n">failure</span> <span class="o">=</span> <span class="n">e</span>
+        <span class="k">if</span> <span class="n">_is_given_up</span><span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="n">failure</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">if</span> <span class="n">failure</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">_log_error</span><span class="p">(</span><span class="s2">"closing the call"</span><span class="p">,</span> <span class="n">failure</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_cancels</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""How often this task was asked to stop; ``None`` before Python 3.11: nobody knows."""</span>
+    <span class="n">count</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">asyncio</span><span class="o">.</span><span class="n">current_task</span><span class="p">(),</span> <span class="s2">"cancelling"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">count</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">count</span><span class="p">()</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_given_up</span><span class="p">(</span><span class="n">before</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span> <span class="n">e</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="ne">BaseException</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether this task was asked to stop since *before* (:func:`_cancels`), whatever was</span>
+<span class="sd">    raised instead. A :class:`~asyncio.CancelledError` *e* may be a provider's own, from a</span>
+<span class="sd">    task inside it: where nobody can tell, it is taken for ours."""</span>
+    <span class="k">if</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">current_task</span><span class="p">()</span> <span class="ow">in</span> <span class="n">_given_up</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">if</span> <span class="n">before</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_cancels</span><span class="p">()</span> <span class="o">&gt;</span> <span class="n">before</span>
+
+
+<span class="nd">@asynccontextmanager</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_no_longer_than</span><span class="p">(</span><span class="n">seconds</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""``asyncio.timeout``, on Python 3.10 too: a limit that starts no other task. It</span>
+<span class="sd">    gives a function that tells whether the time was up, whatever was raised then.</span>
+
+<span class="sd">    Not ``wait_for``, which before Python 3.12 can lose a cancel that comes just as what</span>
+<span class="sd">    it waits for is done: a server that stops would then wait for the whole call."""</span>
+    <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">asyncio</span><span class="p">,</span> <span class="s2">"timeout"</span><span class="p">):</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">timeout</span><span class="p">(</span><span class="n">seconds</span><span class="p">)</span> <span class="k">as</span> <span class="n">limit</span><span class="p">:</span>
+            <span class="k">yield</span> <span class="n">limit</span><span class="o">.</span><span class="n">expired</span>
+        <span class="k">return</span>
+    <span class="n">task</span><span class="p">,</span> <span class="n">late</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">current_task</span><span class="p">(),</span> <span class="kc">False</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">stop</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">nonlocal</span> <span class="n">late</span>
+        <span class="n">late</span> <span class="o">=</span> <span class="kc">True</span>
+        <span class="n">task</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
+
+    <span class="n">timer</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">get_running_loop</span><span class="p">()</span><span class="o">.</span><span class="n">call_later</span><span class="p">(</span><span class="n">seconds</span><span class="p">,</span> <span class="n">stop</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">yield</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">late</span>
+    <span class="k">except</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">late</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">TimeoutError</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">raise</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="n">timer</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
+
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_to_its_end</span><span class="p">(</span><span class="n">work</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Run *work* in a thread and wait for it, even while being cancelled: a row half</span>
+<span class="sd">    written by a call that is given up would be counted for ever. No task stands for it,</span>
+<span class="sd">    since a loop that ends cancels every task."""</span>
+    <span class="n">inside</span> <span class="o">=</span> <span class="n">contextvars</span><span class="o">.</span><span class="n">copy_context</span><span class="p">()</span>
+    <span class="n">loop</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">get_running_loop</span><span class="p">()</span>
+    <span class="n">done</span> <span class="o">=</span> <span class="n">loop</span><span class="o">.</span><span class="n">run_in_executor</span><span class="p">(</span><span class="n">_THREADS</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">inside</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">work</span><span class="p">))</span>
+    <span class="n">cancelled</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">while</span> <span class="ow">not</span> <span class="n">done</span><span class="o">.</span><span class="n">done</span><span class="p">():</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">shield</span><span class="p">(</span><span class="n">done</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="n">cancelled</span> <span class="o">=</span> <span class="n">e</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - told by result(), below</span>
+            <span class="k">break</span>
+    <span class="k">if</span> <span class="n">cancelled</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">done</span><span class="o">.</span><span class="n">exception</span><span class="p">()</span>  <span class="c1"># seen</span>
+        <span class="k">raise</span> <span class="n">cancelled</span>
+    <span class="k">return</span> <span class="n">done</span><span class="o">.</span><span class="n">result</span><span class="p">()</span>
+
+
+<div class="viewcode-block" id="most_tokens">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.selling.html#enlace_metering.fuel.most_tokens">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">most_tokens</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""More tokens than *text* can be: a token is at least one byte.</span>
+
+<span class="sd">    &gt;&gt;&gt; most_tokens("héllo")</span>
+<span class="sd">    6</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="s2">"surrogatepass"</span><span class="p">))</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_amount</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">what</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""*value* as money; anything else stops the call rather than passing a cap."""</span>
+    <span class="n">number</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">))</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">number</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2"> gave no amount"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_checked_usage</span><span class="p">(</span><span class="n">used</span><span class="p">:</span> <span class="n">Usage</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Usage</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""*used*, if its counts can be priced."""</span>
+    <span class="k">for</span> <span class="n">count</span> <span class="ow">in</span> <span class="p">(</span><span class="n">used</span><span class="o">.</span><span class="n">input_tokens</span><span class="p">,</span> <span class="n">used</span><span class="o">.</span><span class="n">output_tokens</span><span class="p">,</span> <span class="n">used</span><span class="o">.</span><span class="n">cached_tokens</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">count</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="nb">int</span> <span class="ow">or</span> <span class="n">count</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"a usage counts tokens in whole numbers"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">used</span><span class="o">.</span><span class="n">cached_tokens</span> <span class="o">&gt;</span> <span class="n">used</span><span class="o">.</span><span class="n">input_tokens</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"the cached tokens are some of the input tokens"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">used</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_refusal</span><span class="p">(</span><span class="n">decision</span><span class="p">:</span> <span class="n">Decision</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">FuelRefused</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What the page is told of a policy's no."""</span>
+    <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">closed</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">FuelRefused</span><span class="p">(</span><span class="s2">"busy"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">call_too_large</span><span class="p">:</span>  <span class="c1"># trying again later would not help</span>
+        <span class="n">sentence</span> <span class="o">=</span> <span class="s2">"This call is larger than one call may be."</span>
+        <span class="k">return</span> <span class="n">FuelRefused</span><span class="p">(</span><span class="s2">"failed"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="mi">413</span><span class="p">,</span> <span class="n">sentence</span><span class="o">=</span><span class="n">sentence</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">FuelRefused</span><span class="p">(</span><span class="s2">"no_credit"</span> <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">no_credit</span> <span class="k">else</span> <span class="s2">"rate_limit"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_log_error</span><span class="p">(</span><span class="n">doing</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">error</span><span class="p">:</span> <span class="ne">BaseException</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Its kind only: the text may quote a prompt or a key."""</span>
+    <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"enlace_metering: </span><span class="si">%s</span><span class="s2"> failed: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">doing</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">)</span>
+
+
+<span class="c1">#: How many calls each person has under way, by store: two routes share the count.</span>
+<span class="n">_running</span><span class="p">:</span> <span class="n">Counter</span> <span class="o">=</span> <span class="n">Counter</span><span class="p">()</span>
+<span class="n">_counting</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">Lock</span><span class="p">()</span>
+
+
+<div class="viewcode-block" id="Till">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.selling.html#enlace_metering.fuel.Till">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">Till</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Sells answers against one ledger, to whom *policy* and *balance* let in.</span>
+
+<span class="sd">    :class:`~enlace_metering.fuel.MeteredModel` says what the arguments are.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">ledger</span><span class="p">:</span> <span class="n">UsageLedger</span><span class="p">,</span>
+        <span class="n">price</span><span class="p">:</span> <span class="n">Price</span><span class="p">,</span>
+        <span class="n">policy</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">GatePolicy</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">balance</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">float</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">silence_s</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DFLT_SILENCE_S</span><span class="p">,</span>
+        <span class="n">at_once</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_AT_ONCE</span><span class="p">,</span>
+        <span class="n">count_tokens</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">most_tokens</span><span class="p">,</span>
+        <span class="n">now</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">datetime</span><span class="p">]</span> <span class="o">=</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">),</span>
+    <span class="p">):</span>
+        <span class="k">if</span> <span class="n">at_once</span> <span class="o">&lt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"at_once must be 1 or more"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">policy</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">balance</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"nothing limits what is spent: give a balance or a policy "</span>
+                <span class="s2">"(unlimited() to only record)"</span>
+            <span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">ledger</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">price</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">now</span> <span class="o">=</span> <span class="n">ledger</span><span class="p">,</span> <span class="n">price</span><span class="p">,</span> <span class="n">now</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">silence_s</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">at_once</span> <span class="o">=</span> <span class="n">silence_s</span><span class="p">,</span> <span class="n">at_once</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">count_tokens</span> <span class="o">=</span> <span class="n">count_tokens</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">gates</span> <span class="o">=</span> <span class="p">[</span><span class="n">policy</span> <span class="ow">or</span> <span class="n">unlimited</span><span class="p">()]</span>
+        <span class="k">if</span> <span class="n">balance</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">who</span><span class="p">:</span> <span class="n">_amount</span><span class="p">(</span><span class="n">balance</span><span class="p">(</span><span class="n">who</span><span class="p">),</span> <span class="n">what</span><span class="o">=</span><span class="s2">"balance"</span><span class="p">)</span>
+            <span class="n">gates</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">balance_gate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">balance</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">policy</span> <span class="o">=</span> <span class="n">require_all</span><span class="p">(</span><span class="o">*</span><span class="n">gates</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_reading</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Hashable</span><span class="p">,</span> <span class="n">Future</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_reads</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">Lock</span><span class="p">()</span>
+
+    <span class="nd">@contextmanager</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_turn</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">who</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""One of the few calls that a person may have under way."""</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="nb">id</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ledger</span><span class="o">.</span><span class="n">store</span><span class="p">),</span> <span class="n">who</span>
+        <span class="k">with</span> <span class="n">_counting</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">_running</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">at_once</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">FuelRefused</span><span class="p">(</span><span class="s2">"rate_limit"</span><span class="p">)</span>
+            <span class="n">_running</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">yield</span>
+        <span class="k">finally</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">_counting</span><span class="p">:</span>
+                <span class="n">_running</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">-=</span> <span class="mi">1</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">_running</span><span class="p">[</span><span class="n">key</span><span class="p">]:</span>
+                    <span class="k">del</span> <span class="n">_running</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_shared</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">asked</span><span class="p">:</span> <span class="n">Hashable</span><span class="p">,</span> <span class="n">work</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""What *work* finds. Whoever asks the same while it is being read waits for that</span>
+<span class="sd">        one reading: many hellos of one person take one thread, and none is refused."""</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_reads</span><span class="p">:</span>
+            <span class="n">reading</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_reading</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">asked</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">reading</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">inside</span> <span class="o">=</span> <span class="n">contextvars</span><span class="o">.</span><span class="n">copy_context</span><span class="p">()</span>
+                <span class="n">reading</span> <span class="o">=</span> <span class="n">_THREADS</span><span class="o">.</span><span class="n">submit</span><span class="p">(</span><span class="n">inside</span><span class="o">.</span><span class="n">run</span><span class="p">,</span> <span class="n">work</span><span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_reading</span><span class="p">[</span><span class="n">asked</span><span class="p">]</span> <span class="o">=</span> <span class="n">reading</span>
+                <span class="n">reading</span><span class="o">.</span><span class="n">add_done_callback</span><span class="p">(</span><span class="k">lambda</span> <span class="n">_</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_reading</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">asked</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
+        <span class="k">return</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">shield</span><span class="p">(</span><span class="n">asyncio</span><span class="o">.</span><span class="n">wrap_future</span><span class="p">(</span><span class="n">reading</span><span class="p">))</span>
+
+<div class="viewcode-block" id="Till.left">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.selling.html#enlace_metering.fuel.Till.left">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">left</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">caller</span><span class="p">:</span> <span class="n">Caller</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The balance of *caller*."""</span>
+        <span class="n">who</span> <span class="o">=</span> <span class="n">safe_principal</span><span class="p">(</span><span class="n">caller</span><span class="o">.</span><span class="n">principal</span><span class="p">)</span>
+        <span class="k">return</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_shared</span><span class="p">(</span><span class="n">who</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">balance</span><span class="p">(</span><span class="n">who</span><span class="p">))</span></div>
+
+
+<div class="viewcode-block" id="Till.check_open">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.selling.html#enlace_metering.fuel.Till.check_open">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">check_open</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">caller</span><span class="p">:</span> <span class="n">Caller</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Refuse while the ledger's ``overall`` policy lets no call of *caller* in."""</span>
+        <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ledger</span><span class="p">,</span> <span class="s2">"overall"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="n">asked</span> <span class="o">=</span> <span class="n">caller</span><span class="o">.</span><span class="n">principal</span><span class="p">,</span> <span class="n">caller</span><span class="o">.</span><span class="n">origin</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">caller</span><span class="o">.</span><span class="n">groups</span><span class="p">)</span>
+        <span class="n">refused</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_shared</span><span class="p">(</span><span class="n">asked</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_closed_to</span><span class="p">(</span><span class="n">caller</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">refused</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">refused</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_closed_to</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">caller</span><span class="p">:</span> <span class="n">Caller</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">FuelRefused</span><span class="p">]:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">request</span> <span class="o">=</span> <span class="n">GateRequest</span><span class="p">(</span>
+                <span class="n">caller</span><span class="o">.</span><span class="n">principal</span><span class="p">,</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">ledger</span><span class="p">,</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="p">(),</span>
+                <span class="n">origin</span><span class="o">=</span><span class="n">caller</span><span class="o">.</span><span class="n">origin</span><span class="p">,</span>
+                <span class="n">groups</span><span class="o">=</span><span class="n">caller</span><span class="o">.</span><span class="n">groups</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="n">decision</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ledger</span><span class="o">.</span><span class="n">overall</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+            <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">allow</span> <span class="k">else</span> <span class="n">_refusal</span><span class="p">(</span><span class="n">decision</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - as for a call</span>
+            <span class="n">_log_error</span><span class="p">(</span><span class="s2">"telling whether the service is open"</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">FuelRefused</span><span class="p">(</span><span class="s2">"busy"</span><span class="p">)</span>
+
+<div class="viewcode-block" id="Till.sell">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.selling.html#enlace_metering.fuel.Till.sell">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">sell</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">caller</span><span class="p">:</span> <span class="n">Caller</span><span class="p">,</span> <span class="n">sale</span><span class="p">:</span> <span class="n">Sale</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""The pieces of the answer, then a :class:`Finish`: its metadata say the ``cost``</span>
+<span class="sd">        in USD and, when it was told to the last word, the ``usage``."""</span>
+        <span class="n">caller</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">caller</span><span class="p">,</span> <span class="n">principal</span><span class="o">=</span><span class="n">safe_principal</span><span class="p">(</span><span class="n">caller</span><span class="o">.</span><span class="n">principal</span><span class="p">))</span>
+        <span class="n">row</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="n">used</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Usage</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">untold</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># said since the usage was last told</span>
+        <span class="n">room</span> <span class="o">=</span> <span class="n">sale</span><span class="o">.</span><span class="n">max_output_tokens</span> <span class="o">*</span> <span class="n">MOST_CHARS_PER_TOKEN</span>
+        <span class="n">ran</span><span class="p">,</span> <span class="n">ended</span><span class="p">,</span> <span class="n">stopped</span><span class="p">,</span> <span class="n">too_late</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="kc">False</span>
+        <span class="n">refused</span><span class="p">,</span> <span class="n">read</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="mi">0</span>
+        <span class="n">before</span> <span class="o">=</span> <span class="n">_cancels</span><span class="p">()</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_turn</span><span class="p">(</span><span class="n">caller</span><span class="o">.</span><span class="n">principal</span><span class="p">):</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">read</span> <span class="o">=</span> <span class="k">await</span> <span class="n">_to_its_end</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_admit</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="n">caller</span><span class="p">,</span> <span class="n">sale</span><span class="p">))</span>
+                <span class="n">ran</span> <span class="o">=</span> <span class="kc">True</span>
+                <span class="k">async</span> <span class="k">with</span> <span class="n">_closed_after</span><span class="p">(</span><span class="n">sale</span><span class="o">.</span><span class="n">pieces</span><span class="p">())</span> <span class="k">as</span> <span class="n">pieces</span><span class="p">:</span>
+                    <span class="k">while</span> <span class="n">room</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">:</span>
+                        <span class="k">try</span><span class="p">:</span>
+                            <span class="k">async</span> <span class="k">with</span> <span class="n">_no_longer_than</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">silence_s</span><span class="p">)</span> <span class="k">as</span> <span class="n">too_late</span><span class="p">:</span>
+                                <span class="n">piece</span> <span class="o">=</span> <span class="k">await</span> <span class="n">pieces</span><span class="o">.</span><span class="fm">__anext__</span><span class="p">()</span>
+                        <span class="k">except</span> <span class="ne">StopAsyncIteration</span><span class="p">:</span>
+                            <span class="k">if</span> <span class="n">too_late</span><span class="p">():</span>  <span class="c1"># it ended because we stopped it</span>
+                                <span class="k">raise</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">TimeoutError</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+                            <span class="k">break</span>
+                        <span class="n">said</span> <span class="o">=</span> <span class="n">sale</span><span class="o">.</span><span class="n">said</span><span class="p">(</span><span class="n">piece</span><span class="p">)</span>
+                        <span class="k">if</span> <span class="n">said</span><span class="o">.</span><span class="n">usage</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                            <span class="n">used</span> <span class="o">=</span> <span class="n">_checked_usage</span><span class="p">(</span><span class="n">said</span><span class="o">.</span><span class="n">usage</span><span class="p">)</span>
+                        <span class="k">if</span> <span class="n">said</span><span class="o">.</span><span class="n">text</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                            <span class="n">untold</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">said</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
+                            <span class="n">room</span> <span class="o">-=</span> <span class="nb">len</span><span class="p">(</span><span class="n">said</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
+                        <span class="k">if</span> <span class="n">said</span><span class="o">.</span><span class="n">usage</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">said</span><span class="o">.</span><span class="n">covers</span><span class="p">:</span>
+                            <span class="n">untold</span> <span class="o">=</span> <span class="p">[]</span>
+                        <span class="k">if</span> <span class="n">too_late</span><span class="p">():</span>
+                            <span class="k">raise</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">TimeoutError</span>
+                        <span class="k">if</span> <span class="n">sale</span><span class="o">.</span><span class="n">passed</span><span class="p">(</span><span class="n">piece</span><span class="p">):</span>
+                            <span class="k">yield</span> <span class="n">piece</span>
+                <span class="n">ended</span> <span class="o">=</span> <span class="kc">True</span>
+            <span class="k">except</span> <span class="p">(</span><span class="ne">GeneratorExit</span><span class="p">,</span> <span class="ne">KeyboardInterrupt</span><span class="p">,</span> <span class="ne">SystemExit</span><span class="p">):</span>
+                <span class="k">raise</span>
+            <span class="k">except</span> <span class="ne">BaseException</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - as in a task group's</span>
+                <span class="k">if</span> <span class="n">_is_given_up</span><span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="n">e</span><span class="p">):</span>
+                    <span class="n">row</span><span class="p">[</span><span class="s2">"error"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"cancelled"</span>
+                    <span class="k">raise</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+                <span class="k">if</span> <span class="n">too_late</span><span class="p">():</span>
+                    <span class="n">row</span><span class="p">[</span><span class="s2">"error"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"TimeoutError"</span>
+                    <span class="k">raise</span> <span class="n">FuelRefused</span><span class="p">(</span><span class="s2">"busy"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+                <span class="n">stopped</span> <span class="o">=</span> <span class="kc">False</span>  <span class="c1"># it is the provider's own doing</span>
+                <span class="n">known</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">FuelRefused</span><span class="p">)</span>
+                <span class="n">row</span><span class="p">[</span><span class="s2">"error"</span><span class="p">]</span> <span class="o">=</span> <span class="n">e</span><span class="o">.</span><span class="n">code</span> <span class="k">if</span> <span class="n">known</span> <span class="k">else</span> <span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span>
+                <span class="n">refused</span> <span class="o">=</span> <span class="n">known</span> <span class="ow">and</span> <span class="n">e</span><span class="o">.</span><span class="n">no_work</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span><span class="p">):</span>  <span class="c1"># of a task inside it</span>
+                    <span class="k">raise</span> <span class="n">FuelRefused</span><span class="p">(</span><span class="s2">"failed"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="p">(</span><span class="ne">TimeoutError</span><span class="p">,</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">TimeoutError</span><span class="p">)):</span>  <span class="c1"># its own limit</span>
+                    <span class="k">raise</span> <span class="n">FuelRefused</span><span class="p">(</span><span class="s2">"busy"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+                <span class="k">raise</span>
+            <span class="k">finally</span><span class="p">:</span>
+                <span class="k">if</span> <span class="s2">"id"</span> <span class="ow">in</span> <span class="n">row</span><span class="p">:</span>  <span class="c1"># it was written: say what became of it</span>
+                    <span class="n">how</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">ran</span><span class="o">=</span><span class="n">ran</span><span class="p">,</span> <span class="n">ended</span><span class="o">=</span><span class="n">ended</span><span class="p">,</span> <span class="n">stopped</span><span class="o">=</span><span class="n">stopped</span><span class="p">,</span> <span class="n">refused</span><span class="o">=</span><span class="n">refused</span><span class="p">)</span>
+                    <span class="n">how</span><span class="p">[</span><span class="s2">"overran"</span><span class="p">]</span> <span class="o">=</span> <span class="n">room</span> <span class="o">&lt;</span> <span class="mi">0</span>
+                    <span class="n">cost</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_settled</span><span class="p">(</span><span class="n">sale</span><span class="p">,</span> <span class="n">read</span><span class="p">,</span> <span class="n">row</span><span class="p">,</span> <span class="n">used</span><span class="p">,</span> <span class="n">untold</span><span class="p">,</span> <span class="o">**</span><span class="n">how</span><span class="p">)</span>
+                    <span class="k">await</span> <span class="n">_to_its_end</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_settle</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="n">cost</span><span class="p">))</span>
+        <span class="n">metadata</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"model"</span><span class="p">:</span> <span class="n">sale</span><span class="o">.</span><span class="n">model</span><span class="p">,</span> <span class="s2">"cost"</span><span class="p">:</span> <span class="n">row</span><span class="p">[</span><span class="s2">"cost_usd"</span><span class="p">]}</span>
+        <span class="n">reason</span> <span class="o">=</span> <span class="s2">"stop"</span>
+        <span class="k">if</span> <span class="n">used</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">reason</span> <span class="o">=</span> <span class="n">used</span><span class="o">.</span><span class="n">finish_reason</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">untold</span><span class="p">):</span>  <span class="c1"># else it is not all that was used</span>
+                <span class="n">tokens</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"inputTokens"</span><span class="p">:</span> <span class="n">used</span><span class="o">.</span><span class="n">input_tokens</span><span class="p">}</span>
+                <span class="n">metadata</span><span class="p">[</span><span class="s2">"usage"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">tokens</span><span class="p">,</span> <span class="s2">"outputTokens"</span><span class="p">:</span> <span class="n">used</span><span class="o">.</span><span class="n">output_tokens</span><span class="p">}</span>
+        <span class="k">if</span> <span class="n">room</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="s2">"enlace_metering: the model does not keep to max_output_tokens"</span>
+            <span class="p">)</span>
+            <span class="n">reason</span> <span class="o">=</span> <span class="s2">"length"</span>
+        <span class="n">reason</span> <span class="o">=</span> <span class="n">reason</span> <span class="k">if</span> <span class="n">reason</span> <span class="ow">in</span> <span class="n">_FINISH_REASONS</span> <span class="k">else</span> <span class="s2">"error"</span>
+        <span class="k">yield</span> <span class="n">sale</span><span class="o">.</span><span class="n">end</span><span class="p">(</span><span class="n">Finish</span><span class="p">(</span><span class="n">reason</span><span class="p">,</span> <span class="n">metadata</span><span class="p">))</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_row</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">caller</span><span class="p">:</span> <span class="n">Caller</span><span class="p">,</span> <span class="n">sale</span><span class="p">:</span> <span class="n">Sale</span><span class="p">,</span> <span class="n">read</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">now</span><span class="p">:</span> <span class="n">datetime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The call's row in the ledger, at the most it can cost."""</span>
+        <span class="n">most</span> <span class="o">=</span> <span class="n">Usage</span><span class="p">(</span><span class="n">read</span><span class="p">,</span> <span class="n">sale</span><span class="o">.</span><span class="n">max_output_tokens</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="s2">"id"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time_ns</span><span class="p">()</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">sale</span><span class="o">.</span><span class="n">tool</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s1">'.'</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="s2">"principal"</span><span class="p">:</span> <span class="n">caller</span><span class="o">.</span><span class="n">principal</span><span class="p">,</span>
+            <span class="s2">"month"</span><span class="p">:</span> <span class="n">now</span><span class="o">.</span><span class="n">astimezone</span><span class="p">(</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s2">"%Y-%m"</span><span class="p">),</span>
+            <span class="s2">"ts"</span><span class="p">:</span> <span class="n">now</span><span class="o">.</span><span class="n">isoformat</span><span class="p">(),</span>
+            <span class="s2">"tool"</span><span class="p">:</span> <span class="n">sale</span><span class="o">.</span><span class="n">tool</span><span class="p">,</span>
+            <span class="s2">"model"</span><span class="p">:</span> <span class="n">sale</span><span class="o">.</span><span class="n">model</span><span class="p">,</span>
+            <span class="s2">"origin"</span><span class="p">:</span> <span class="n">caller</span><span class="o">.</span><span class="n">origin</span><span class="p">,</span>
+            <span class="s2">"proposed_cost_usd"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_priced</span><span class="p">(</span><span class="n">sale</span><span class="o">.</span><span class="n">model</span><span class="p">,</span> <span class="n">most</span><span class="p">),</span>
+        <span class="p">}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_priced</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">usage</span><span class="p">:</span> <span class="n">Usage</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+        <span class="n">cost</span> <span class="o">=</span> <span class="n">_amount</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">price</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">usage</span><span class="p">),</span> <span class="n">what</span><span class="o">=</span><span class="s2">"price"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">cost</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"price gave a negative amount"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">cost</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_admit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">row</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">caller</span><span class="p">:</span> <span class="n">Caller</span><span class="p">,</span> <span class="n">sale</span><span class="p">:</span> <span class="n">Sale</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Write the call down and fill *row* with it, or refuse</span>
+<span class="sd">        (:func:`~enlace_metering.admission.admit`); the most tokens it reads. What cannot</span>
+<span class="sd">        be told (a price, a balance, the ledger) refuses the call."""</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">now</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="p">()</span>  <span class="c1"># once, or a month's end may come between the two uses</span>
+            <span class="n">read</span> <span class="o">=</span> <span class="n">sale</span><span class="o">.</span><span class="n">read</span><span class="p">()</span>
+            <span class="n">new</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_row</span><span class="p">(</span><span class="n">caller</span><span class="p">,</span> <span class="n">sale</span><span class="p">,</span> <span class="n">read</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
+            <span class="n">row</span><span class="o">.</span><span class="n">update</span><span class="p">(</span>
+                <span class="n">admit</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ledger</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="p">,</span> <span class="n">new</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">groups</span><span class="o">=</span><span class="n">caller</span><span class="o">.</span><span class="n">groups</span><span class="p">)</span>
+            <span class="p">)</span>
+            <span class="k">return</span> <span class="n">read</span>
+        <span class="k">except</span> <span class="n">NotAdmitted</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">_refusal</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">decision</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">except</span> <span class="n">FuelRefused</span><span class="p">:</span>
+            <span class="k">raise</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - nothing runs that is not written down</span>
+            <span class="n">_log_error</span><span class="p">(</span><span class="s2">"admitting a call"</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="n">FuelRefused</span><span class="p">(</span><span class="s2">"busy"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_settled</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">sale</span><span class="p">,</span>
+        <span class="n">read</span><span class="p">,</span>
+        <span class="n">row</span><span class="p">,</span>
+        <span class="n">used</span><span class="p">,</span>
+        <span class="n">untold</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">ran</span><span class="p">,</span>
+        <span class="n">ended</span><span class="p">,</span>
+        <span class="n">stopped</span><span class="p">,</span>
+        <span class="n">refused</span><span class="p">,</span>
+        <span class="n">overran</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""What the row says at the end. A call whose usage was not told to the last word</span>
+<span class="sd">        counts the most it can have used, and says that this is no exact figure. One that</span>
+<span class="sd">        did not end was *stopped* from here, or else failed by itself, or was *refused*.</span>
+
+<span class="sd">        ``most_cost_usd`` is what it can have cost at most, seen or not: a cap that asks</span>
+<span class="sd">        for it (``lower_bound_at_proposed``) counts that, not what the person pays."""</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">ran</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"error"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">:</span> <span class="s2">"cancelled"</span><span class="p">,</span> <span class="s2">"cost_usd"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">}</span>
+        <span class="n">fields</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"done"</span> <span class="k">if</span> <span class="n">ended</span> <span class="k">else</span> <span class="s2">"error"</span><span class="p">}</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">ended</span> <span class="ow">and</span> <span class="s2">"error"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">row</span><span class="p">:</span>
+            <span class="n">fields</span><span class="p">[</span><span class="s2">"error"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"cancelled"</span>
+        <span class="n">exact</span> <span class="o">=</span> <span class="n">ended</span> <span class="ow">and</span> <span class="n">used</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">untold</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">overran</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">exact</span><span class="p">:</span>
+            <span class="n">fields</span><span class="p">[</span><span class="s2">"cost_is_lower_bound"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
+            <span class="n">nothing_said</span> <span class="o">=</span> <span class="ow">not</span> <span class="n">ended</span> <span class="ow">and</span> <span class="n">used</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">untold</span>
+            <span class="k">if</span> <span class="n">nothing_said</span> <span class="ow">and</span> <span class="p">(</span><span class="n">sale</span><span class="o">.</span><span class="n">free_until_first</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">stopped</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">refused</span><span class="p">:</span>  <span class="c1"># and so it said: this is no guess</span>
+                    <span class="n">fields</span><span class="p">[</span><span class="s2">"most_cost_usd"</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span>
+                <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">fields</span><span class="p">,</span> <span class="s2">"cost_usd"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">}</span>  <span class="c1"># it did no work, as far as is known</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">exact</span><span class="p">:</span>
+                <span class="n">told</span> <span class="o">=</span> <span class="n">used</span> <span class="ow">or</span> <span class="n">Usage</span><span class="p">()</span>
+                <span class="n">wrote</span> <span class="o">=</span> <span class="n">told</span><span class="o">.</span><span class="n">output_tokens</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">count_tokens</span><span class="p">(</span><span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">untold</span><span class="p">))</span>
+                <span class="n">most</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">sale</span><span class="o">.</span><span class="n">max_output_tokens</span><span class="p">,</span> <span class="n">told</span><span class="o">.</span><span class="n">output_tokens</span><span class="p">)</span>
+                <span class="n">read</span> <span class="o">=</span> <span class="n">told</span><span class="o">.</span><span class="n">input_tokens</span> <span class="ow">or</span> <span class="n">read</span>
+                <span class="n">used</span> <span class="o">=</span> <span class="n">Usage</span><span class="p">(</span><span class="n">read</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">wrote</span><span class="p">,</span> <span class="n">most</span><span class="p">))</span>
+                <span class="k">if</span> <span class="n">overran</span><span class="p">:</span>  <span class="c1"># it keeps to no cap: all that it wrote may be billed</span>
+                    <span class="n">most</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">most</span><span class="p">,</span> <span class="n">wrote</span><span class="p">)</span>
+                <span class="n">fields</span><span class="p">[</span><span class="s2">"most_cost_usd"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_priced</span><span class="p">(</span><span class="n">sale</span><span class="o">.</span><span class="n">model</span><span class="p">,</span> <span class="n">Usage</span><span class="p">(</span><span class="n">read</span><span class="p">,</span> <span class="n">most</span><span class="p">))</span>
+            <span class="n">cost</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_priced</span><span class="p">(</span><span class="n">sale</span><span class="o">.</span><span class="n">model</span><span class="p">,</span> <span class="n">used</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - keep the most it can cost</span>
+            <span class="n">_log_error</span><span class="p">(</span><span class="s2">"pricing"</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+            <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">fields</span><span class="p">,</span> <span class="s2">"cost_is_lower_bound"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>
+        <span class="n">tokens</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s2">"input_tokens"</span><span class="p">:</span> <span class="n">used</span><span class="o">.</span><span class="n">input_tokens</span><span class="p">,</span>
+            <span class="s2">"output_tokens"</span><span class="p">:</span> <span class="n">used</span><span class="o">.</span><span class="n">output_tokens</span><span class="p">,</span>
+        <span class="p">}</span>
+        <span class="k">if</span> <span class="n">used</span><span class="o">.</span><span class="n">cached_tokens</span><span class="p">:</span>
+            <span class="n">tokens</span><span class="p">[</span><span class="s2">"cached_tokens"</span><span class="p">]</span> <span class="o">=</span> <span class="n">used</span><span class="o">.</span><span class="n">cached_tokens</span>
+        <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">fields</span><span class="p">,</span> <span class="o">**</span><span class="n">tokens</span><span class="p">,</span> <span class="s2">"cost_usd"</span><span class="p">:</span> <span class="n">cost</span><span class="p">}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_settle</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">row</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">fields</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">started</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+        <span class="n">row</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">fields</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">settle</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ledger</span><span class="p">,</span> <span class="n">started</span><span class="p">,</span> <span class="n">fields</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - the first row stands, at the most</span>
+            <span class="n">_log_error</span><span class="p">(</span><span class="sa">f</span><span class="s2">"settling </span><span class="si">{</span><span class="n">row</span><span class="p">[</span><span class="s1">'id'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span></div>
+
+</pre></div>
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

@@ -11,7 +11,11 @@
    :recursive:
 
    admission
+   chat
    fuel
+   gemini
    ledger
    middleware
    policy
+   selling
+   web

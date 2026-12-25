@@ -1,0 +1,26 @@
+enlace\_metering.gemini
+=======================
+
+.. automodule:: enlace_metering.gemini
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      REQUEST
+      ANSWER
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      ANSWER
+      REQUEST
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      GeminiWire
+   

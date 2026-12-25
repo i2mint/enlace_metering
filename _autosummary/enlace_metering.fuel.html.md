@@ -53,13 +53,9 @@ Dependency-free: plain ASGI, for any server that runs asyncio.
 
 ### Module Attributes
 
-| [`FUEL_WIRE`](#enlace_metering.fuel.FUEL_WIRE)   | The wire version spoken here.                                                                                |
-|--------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
-| [`REFUSALS`](#enlace_metering.fuel.REFUSALS)    | What each refusal code is as an HTTP status, before a stream starts, and the one sentence that goes with it. |
-| [`PrincipalOf`](#enlace_metering.fuel.PrincipalOf) | `None` when nobody is signed in.                                                                             |
-| [`GroupsOf`](#enlace_metering.fuel.GroupsOf)    | The groups that the request's account is in, given its ASGI scope.                                           |
-| [`CallModel`](#enlace_metering.fuel.CallModel)   | pieces of text, and [`Usage`](#enlace_metering.fuel.Usage) whenever it is known.             |
-| [`Price`](#enlace_metering.fuel.Price)       | What a call costs, in USD, given the model and what was used.                                                |
+| [`FUEL_WIRE`](#enlace_metering.fuel.FUEL_WIRE)   | The wire version spoken here.                                                                    |
+|--------------------------------------------------------------|--------------------------------------------------------------------------------------------------|
+| [`CallModel`](#enlace_metering.fuel.CallModel)   | pieces of text, and [`Usage`](#enlace_metering.fuel.Usage) whenever it is known. |
 
 ### Functions
 
@@ -85,8 +81,8 @@ Dependency-free: plain ASGI, for any server that runs asyncio.
 
 ### Exceptions
 
-| [`FuelRefused`](#enlace_metering.fuel.FuelRefused)(code, \*[, status, sentence])   | A call that is not answered, with the wire's *code* (one of [`REFUSALS`](#enlace_metering.fuel.REFUSALS)).   |
-|----------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------|
+| [`FuelRefused`](#enlace_metering.fuel.FuelRefused)(code, \*[, status, sentence, no_work])   | A call that is not answered, with the wire's *code* (one of `REFUSALS`).   |
+|-------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------|
 
 ### *class* enlace_metering.fuel.Ask(prompt, system=None, model=None, max_output_tokens=None)
 
@@ -101,7 +97,7 @@ pieces of text, and [`Usage`](#enlace_metering.fuel.Usage) whenever it is known.
 * **Type:**
   Runs a model
 
-alias of `Callable`[[[`Ask`](#enlace_metering.fuel.Ask)], [`AsyncIterator`](https://docs.python.org/3/library/typing.html#typing.AsyncIterator)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`Usage`](#enlace_metering.fuel.Usage)]]
+alias of `Callable`[[[`Ask`](#enlace_metering.fuel.Ask)], [`AsyncIterator`](https://docs.python.org/3/library/typing.html#typing.AsyncIterator)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`Usage`](enlace_metering.selling.html.md#enlace_metering.selling.Usage)]]
 
 ### *class* enlace_metering.fuel.Caller(principal, origin=None, groups=frozenset({}))
 
@@ -130,7 +126,7 @@ What [`fuel_app()`](#enlace_metering.fuel.fuel_app) needs behind it. Both refuse
 The pieces of the answer, then a [`Finish`](#enlace_metering.fuel.Finish). Closed early on a cancel.
 
 * **Return type:**
-  [`AsyncIterator`](https://docs.python.org/3/library/typing.html#typing.AsyncIterator)[[`Union`](https://docs.python.org/3/library/typing.html#typing.Union)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Finish`](#enlace_metering.fuel.Finish)]]
+  [`AsyncIterator`](https://docs.python.org/3/library/typing.html#typing.AsyncIterator)[[`Union`](https://docs.python.org/3/library/typing.html#typing.Union)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Finish`](enlace_metering.selling.html.md#enlace_metering.selling.Finish)]]
 
 #### *async* hello(caller)
 
@@ -139,23 +135,18 @@ The `fuel` object without its `wire`: `label`, `unit`, `balance`…
 * **Return type:**
   [`Mapping`](https://docs.python.org/3/library/typing.html#typing.Mapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### *exception* enlace_metering.fuel.FuelRefused(code, `*`, status=None, sentence=None)
+### *exception* enlace_metering.fuel.FuelRefused(code, `*`, status=None, sentence=None, no_work=None)
 
 Bases: [`Exception`](https://docs.python.org/3/builtins/exceptions.html#Exception)
 
-A call that is not answered, with the wire’s *code* (one of [`REFUSALS`](#enlace_metering.fuel.REFUSALS)).
-*sentence*, if given, is what the page is told.
+A call that is not answered, with the wire’s *code* (one of `REFUSALS`).
+*sentence*, if given, is what the page is told. *no_work*: whether it says that the
+provider did nothing that it bills; by default its code tells.
 
 ```pycon
 >>> FuelRefused("no_credit").status, FuelRefused("what?").code
 (402, 'failed')
 ```
-
-### enlace_metering.fuel.GroupsOf
-
-The groups that the request’s account is in, given its ASGI scope.
-
-alias of `Callable`[[[`Mapping`](https://docs.python.org/3/library/typing.html#typing.Mapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]], [`Iterable`](https://docs.python.org/3/library/typing.html#typing.Iterable)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)] | [`None`](https://docs.python.org/3/builtins/constants.html#None) | [`Awaitable`](https://docs.python.org/3/library/typing.html#typing.Awaitable)[[`Iterable`](https://docs.python.org/3/library/typing.html#typing.Iterable)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)]]
 
 ### *class* enlace_metering.fuel.MeteredModel(\*, ledger, call_model, price, models, policy=None, balance=None, credits_per_usd=None, label='Credits', max_output_tokens=1024, silence_s=120.0, at_once=4, count_tokens=<function most_tokens>, now=<function MeteredModel.<lambda>>)
 
@@ -165,7 +156,7 @@ A [`FuelHandler`](#enlace_metering.fuel.FuelHandler) that sells *call_model*’s
 
 * **Parameters:**
   * **ledger** ([`UsageLedger`](enlace_metering.ledger.html.md#enlace_metering.ledger.UsageLedger)) – where every call is written, before it runs and once it ended.
-  * **call_model** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`Ask`](#enlace_metering.fuel.Ask)], [`AsyncIterator`](https://docs.python.org/3/library/typing.html#typing.AsyncIterator)[[`Union`](https://docs.python.org/3/library/typing.html#typing.Union)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Usage`](#enlace_metering.fuel.Usage)]]]) – runs a model on an [`Ask`](#enlace_metering.fuel.Ask) whose `model` and
+  * **call_model** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`Ask`](#enlace_metering.fuel.Ask)], [`AsyncIterator`](https://docs.python.org/3/library/typing.html#typing.AsyncIterator)[[`Union`](https://docs.python.org/3/library/typing.html#typing.Union)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Usage`](enlace_metering.selling.html.md#enlace_metering.selling.Usage)]]]) – runs a model on an [`Ask`](#enlace_metering.fuel.Ask) whose `model` and
     `max_output_tokens` are set by this class: an async generator of text, and
     of [`Usage`](#enlace_metering.fuel.Usage) whenever the provider tells it. It must keep to that
     `max_output_tokens`, which the credit was checked for. It refuses with
@@ -177,7 +168,7 @@ A [`FuelHandler`](#enlace_metering.fuel.FuelHandler) that sells *call_model*’s
     did no work at nothing: raise `FuelRefused("busy")` or `"rate_limit"`
     then. One request for each call: an SDK that tries again by itself is billed
     for each, so turn that off.
-  * **price** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Usage`](#enlace_metering.fuel.Usage)], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – `(model, Usage) -> USD`. It must not fall when either count grows.
+  * **price** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Usage`](enlace_metering.selling.html.md#enlace_metering.selling.Usage)], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – `(model, Usage) -> USD`. It must not fall when either count grows.
   * **models** ([`Sequence`](https://docs.python.org/3/library/typing.html#typing.Sequence)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – the models a page may name; the first is used for any other name.
   * **policy** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`GateRequest`](enlace_metering.policy.html.md#enlace_metering.policy.GateRequest)], [`Decision`](enlace_metering.policy.html.md#enlace_metering.policy.Decision)]]) – a [`GatePolicy`](enlace_metering.policy.html.md#enlace_metering.policy.GatePolicy) over the most the call can
     cost (default: none but the balance).
@@ -194,27 +185,7 @@ A [`FuelHandler`](#enlace_metering.fuel.FuelHandler) that sells *call_model*’s
     times too many for English; your model’s own tokenizer is closer.
   * **now** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[], [`datetime`](https://docs.python.org/3/library/datetime.html#datetime.datetime)]) – the clock.
 
-### enlace_metering.fuel.Price
-
-What a call costs, in USD, given the model and what was used.
-
-alias of `Callable`[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Usage`](#enlace_metering.fuel.Usage)], [`float`](https://docs.python.org/3/builtins/functions.html#float)]
-
-### enlace_metering.fuel.PrincipalOf
-
-`None` when nobody is signed in.
-
-* **Type:**
-  Who the request is from, given its ASGI scope
-
-alias of `Callable`[[[`Mapping`](https://docs.python.org/3/library/typing.html#typing.Mapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None) | [`Awaitable`](https://docs.python.org/3/library/typing.html#typing.Awaitable)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)]]
-
-### enlace_metering.fuel.REFUSALS *: [Mapping](https://docs.python.org/3/library/typing.html#typing.Mapping)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[int](https://docs.python.org/3/builtins/functions.html#int), [str](https://docs.python.org/3/builtins/stdtypes.html#str)]]* *= {'busy': (503, 'The service cannot answer now.'), 'declined': (422, 'The model declined to answer.'), 'failed': (502, 'The call failed.'), 'model': (400, 'This model cannot be used.'), 'no_credit': (402, 'There is not enough credit left for this call.'), 'no_source': (403, 'This page may not use this endpoint.'), 'rate_limit': (429, 'The limit for now is reached.')}*
-
-What each refusal code is as an HTTP status, before a stream starts, and the one
-sentence that goes with it. A provider’s own words are never sent.
-
-### *class* enlace_metering.fuel.Usage(input_tokens=0, output_tokens=0, finish_reason='stop')
+### *class* enlace_metering.fuel.Usage(input_tokens=0, output_tokens=0, finish_reason='stop', cached_tokens=0)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -223,6 +194,10 @@ one counts, and a text that comes after it is counted on top. *finish_reason* is
 
 One that thinks before it speaks should say it as it goes: nothing else tells what a
 call that is given up had used by then.
+
+#### cached_tokens *: [int](https://docs.python.org/3/builtins/functions.html#int)* *= 0*
+
+How many of the input tokens the provider had in a cache, if it bills them less.
 
 ### enlace_metering.fuel.fuel_app(handler, \*, origins, principal_of=<function signed_in_user>, groups_of=<function signed_in_groups>, max_body=262144, body_s=30.0)
 
@@ -295,7 +270,7 @@ rows are read each time: with thousands of them, give the ledger
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`float`](https://docs.python.org/3/builtins/functions.html#float)]
 
-### enlace_metering.fuel.settle_abandoned(ledger, \*, older_than, tools=('fuel.complete', ), now=<function <lambda>>)
+### enlace_metering.fuel.settle_abandoned(ledger, \*, older_than, tools=('fuel.complete', 'chat.complete'), now=<function <lambda>>)
 
 Settle at nothing the calls that a process left at their highest price when it was
 killed, and say how many.
@@ -303,7 +278,8 @@ killed, and say how many.
 Nobody knows what they used, and the person did not end them. (A cap over everybody,
 [`total_cap()`](enlace_metering.policy.html.md#enlace_metering.policy.total_cap), goes on counting them.) *older_than*: longer
 than any call can last, or one that still runs is settled too. *tools*: whose calls,
-by the `tool` of their rows; name your MCP tools too when [`prepaid_balance()`](#enlace_metering.fuel.prepaid_balance)
+by the `tool` of their rows, by default the fuel endpoint’s and the
+chat’s ([`chat_app()`](enlace_metering.chat.html.md#enlace_metering.chat.chat_app)); name your MCP tools too when [`prepaid_balance()`](#enlace_metering.fuel.prepaid_balance)
 or a cap with `started_at_proposed` counts them. Run it when the server starts, or
 now and then.
 

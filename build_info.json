@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-25T21:46:09Z",
+  "built_at": "2026-12-25T22:19:03Z",
   "package": {
     "name": "enlace_metering",
     "version": "0.0.1",
@@ -9,24 +9,24 @@
   },
   "git": {
     "available": true,
-    "commit": "8cbacb978afd013fbdec13ead71e2331a562f6c7",
-    "short_commit": "8cbacb9",
+    "commit": "76a9ee916d16b0e4040b561c4102e2de0ec3dc2f",
+    "short_commit": "76a9ee9",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/i2mint/enlace_metering",
-    "commit_url": "https://github.com/i2mint/enlace_metering/commit/8cbacb978afd013fbdec13ead71e2331a562f6c7",
+    "commit_url": "https://github.com/i2mint/enlace_metering/commit/76a9ee916d16b0e4040b561c4102e2de0ec3dc2f",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "i2mint/enlace_metering",
-    "sha": "8cbacb978afd013fbdec13ead71e2331a562f6c7",
+    "sha": "76a9ee916d16b0e4040b561c4102e2de0ec3dc2f",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "51852457908",
-    "run_url": "https://github.com/i2mint/enlace_metering/actions/runs/51852457908",
+    "run_id": "51856228290",
+    "run_url": "https://github.com/i2mint/enlace_metering/actions/runs/51856228290",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -55,8 +55,8 @@
     "docs_dir": "docsrc"
   },
   "site": {
-    "modules_documented": 5,
-    "objects_documented": 76
+    "modules_documented": 9,
+    "objects_documented": 145
   },
   "pypi": {
     "checked": true,
@@ -64,7 +64,7 @@
     "relation": "unknown",
     "error": null
   },
-  "reproduce": "git clone https://github.com/i2mint/enlace_metering && cd enlace_metering\ngit checkout 8cbacb978afd013fbdec13ead71e2331a562f6c7\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/i2mint/enlace_metering && cd enlace_metering\ngit checkout 76a9ee916d16b0e4040b561c4102e2de0ec3dc2f\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,

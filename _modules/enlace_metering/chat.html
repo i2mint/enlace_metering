@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="alternate" type="text/markdown" href="chat.html.md">
+<link rel="describedby" href="../../llms.txt" type="text/markdown">
+    <title>enlace_metering.chat &#8212; enlace_metering</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d75fae25" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/epythet.css?v=3783b418" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../../_static/documentation_options.js?v=d45e8c67"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../_static/copybutton.js?v=fd10adb8"></script>
+    <script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.12.1/dist/mermaid.esm.min.mjs";
+
+
+
+
+
+const initStyles = () => {
+    const defaultStyle = document.createElement('style');
+    defaultStyle.textContent = "pre.mermaid {\n    /* Same as .mermaid-container > pre */\n    display: block;\n    width: 100%;\n}\n\npre.mermaid > svg {\n    /* Same as .mermaid-container > pre > svg */\n    height: 500px;\n    width: 100%;\n    max-width: 100% !important;\n}";
+    document.head.appendChild(defaultStyle);
+
+    const fullscreenStyle = document.createElement('style');
+    fullscreenStyle.textContent = ".mermaid-container {\n    position: relative;\n    display: flex;\n    flex-direction: row;\n    width: 100%;\n}\n\n.mermaid-container > pre {\n    display: block;\n    width: 100%;\n}\n\n.mermaid-container > pre > svg {\n    height: 500px;\n    width: 100%;\n    max-width: 100% !important;\n}\n\n.mermaid-fullscreen-btn {\n    position: absolute;\n    width: 28px;\n    height: 28px;\n    background: rgba(255, 255, 255, 0.95);\n    border: 1px solid rgba(0, 0, 0, 0.3);\n    border-radius: 4px;\n    cursor: pointer;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    transition: all 0.2s;\n    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);\n    font-size: 14px;\n    line-height: 1;\n    padding: 0;\n    color: #333;\n}\n\n.mermaid-fullscreen-btn:hover {\n    opacity: 100% !important;\n    background: rgba(255, 255, 255, 1);\n    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);\n    transform: scale(1.1);\n}\n\n.mermaid-fullscreen-btn.dark-theme {\n    background: rgba(50, 50, 50, 0.95);\n    border: 1px solid rgba(255, 255, 255, 0.3);\n    color: #e0e0e0;\n}\n\n.mermaid-fullscreen-btn.dark-theme:hover {\n    background: rgba(60, 60, 60, 1);\n    box-shadow: 0 3px 10px rgba(255, 255, 255, 0.2);\n}\n\n.mermaid-fullscreen-modal {\n    display: none;\n    position: fixed !important;\n    top: 0 !important;\n    left: 0 !important;\n    width: 95vw;\n    height: 100vh;\n    background: rgba(255, 255, 255, 0.98);\n    z-index: 9999;\n    padding: 20px;\n    overflow: auto;\n}\n\n.mermaid-fullscreen-modal.dark-theme {\n    background: rgba(0, 0, 0, 0.98);\n}\n\n.mermaid-fullscreen-modal.active {\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen {\n    position: relative;\n    width: 95vw;\n    height: 90vh;\n    max-width: 95vw;\n    max-height: 90vh;\n    background: white;\n    border-radius: 8px;\n    padding: 20px;\n    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);\n    overflow: auto;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen.dark-theme {\n    background: #1a1a1a;\n    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);\n}\n\n.mermaid-container-fullscreen pre.mermaid {\n    width: 100%;\n    height: 100%;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen .mermaid svg {\n    height: 100% !important;\n    width: 100% !important;\n    cursor: grab;\n}\n\n.mermaid-fullscreen-close {\n    position: fixed !important;\n    top: 20px !important;\n    right: 20px !important;\n    width: 40px;\n    height: 40px;\n    background: rgba(255, 255, 255, 0.95);\n    border: 1px solid rgba(0, 0, 0, 0.2);\n    border-radius: 50%;\n    cursor: pointer;\n    z-index: 10000;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);\n    transition: all 0.2s;\n    font-size: 24px;\n    line-height: 1;\n    color: #333;\n}\n\n.mermaid-fullscreen-close:hover {\n    background: white;\n    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);\n    transform: scale(1.1);\n}\n\n.mermaid-fullscreen-close.dark-theme {\n    background: rgba(50, 50, 50, 0.95);\n    border: 1px solid rgba(255, 255, 255, 0.2);\n    color: #e0e0e0;\n}\n\n.mermaid-fullscreen-close.dark-theme:hover {\n    background: rgba(60, 60, 60, 1);\n    box-shadow: 0 6px 16px rgba(255, 255, 255, 0.2);\n}\n\n.mermaid-fullscreen-modal .mermaid-fullscreen-btn {\n    display: none !important;\n}";
+    document.head.appendChild(fullscreenStyle);
+}
+
+// Detect if page has dark background
+const isDarkTheme = () => {
+    // We use a set of heuristics:
+    // 1. Check for common dark mode classes or attributes
+    // 2. Check computed background color brightness
+    if (document.documentElement.classList.contains('dark') ||
+        document.documentElement.getAttribute('data-theme') === 'dark' ||
+        document.body.classList.contains('dark') ||
+        document.body.getAttribute('data-theme') === 'dark') {
+        // console.log("Dark theme detected via class/attribute");
+        return true;
+    }
+    if (document.documentElement.classList.contains('light') ||
+        document.documentElement.getAttribute('data-theme') === 'light' ||
+        document.body.classList.contains('light') ||
+        document.body.getAttribute('data-theme') === 'light') {
+        // console.log("Light theme detected via class/attribute");
+        return false;
+    }
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        // console.log("Dark theme detected via prefers-color-scheme");
+        return true;
+    }
+    const bgColor = window.getComputedStyle(document.body).backgroundColor;
+    const match = bgColor.match(/rgb\((\d+),\s*(\d+),\s*(\d+)/);
+    if (match) {
+        const r = parseInt(match[1]);
+        const g = parseInt(match[2]);
+        const b = parseInt(match[3]);
+        const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+        // console.log("Background color brightness:", brightness);
+        return brightness < 128;
+    }
+    // console.log("No dark or light theme detected, defaulting to light theme");
+    return false;
+};
+
+let darkTheme = isDarkTheme();
+let modal = null;
+let modalContent = null;
+let previousScrollOffset = [window.scrollX, window.scrollY];
+let _lazyObserver = null;
+let _renderQueue = Promise.resolve();
+let closeModal = () => {};
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal?.classList.contains('active')) {
+        closeModal();
+    }
+});
+
+// Apply d3 zoom to each SVG. Idempotent: an SVG already wrapped is skipped,
+// so this is safe to call both for the initial batch and for diagrams that
+// render lazily once they become visible.
+const addZoomToSvgs = (svgs) => {
+    svgs.each(function() {
+        if (this.getAttribute('data-zoom-applied') === 'true') return;
+        var svg = d3.select(this);
+        svg.html("<g class='wrapper'>" + svg.html() + "</g>");
+        var inner = svg.select("g");
+        var zoom = d3.zoom().on("zoom", function(event) {
+            inner.attr("transform", event.transform);
+        });
+        svg.call(zoom);
+        this.setAttribute('data-zoom-applied', 'true');
+    });
+};
+
+const runMermaid = async (rerun) => {
+    console.log("Running mermaid diagrams, rerun =", rerun);
+    // clear all existing mermaid charts
+    let all_mermaids = document.querySelectorAll(".mermaid");
+
+    if (rerun) {
+        // Disconnect any previous lazy rendering observer
+        if (_lazyObserver) {
+            _lazyObserver.disconnect();
+            _lazyObserver = null;
+        }
+
+        all_mermaids.forEach((el) => {
+            el.removeAttribute('data-mermaid-deferred');
+            el.removeAttribute('data-mermaid-render-failed');
+            if(!el.hasAttribute("data-original-code")) {
+                // store original code
+                // console.log(`Storing original code for first run: `, el.innerHTML);
+                el.setAttribute('data-original-code', el.innerHTML);
+            }
+            if(el.getAttribute("data-processed") === "true") {
+                // remove and restore original
+                el.removeAttribute("data-processed");
+                // console.log(`Restoring original code for re-run: `, el.getAttribute('data-original-code'));
+                el.innerHTML = el.getAttribute('data-original-code');
+            } else {
+                // store original code
+                // console.log(`Storing original code for re-run: `, el.innerHTML);
+                el.setAttribute('data-original-code', el.innerHTML);
+            }
+        });
+
+        // Separate visible and hidden elements. Mermaid's layout engine measures
+        // text dimensions via the DOM, which fails for elements hidden by a parent
+        // (e.g., Reveal.js non-active slides, sphinx-design unopened tabs),
+        // producing broken SVGs. Render visible elements now, defer hidden ones.
+        const visible = [];
+        const hidden = [];
+        all_mermaids.forEach((el) => {
+            // offsetParent is null for display:none ancestors.
+            // getClientRects().length > 0 catches position:fixed elements
+            // (which also have null offsetParent but are still visible).
+            if (el.offsetParent !== null || el.getClientRects().length > 0) {
+                visible.push(el);
+            } else {
+                hidden.push(el);
+                el.setAttribute('data-mermaid-deferred', 'true');
+            }
+        });
+
+        if (visible.length > 0) {
+            try {
+                await mermaid.run({ nodes: visible });
+            } catch (e) {
+                console.error("Mermaid rendering failed:", e);
+            }
+        }
+
+        // Lazily render hidden elements when they become visible.
+        // Uses a promise chain (_renderQueue) to serialize rendering,
+        // since IntersectionObserver may report multiple entries at once
+        // and mermaid.run() is not safe to call concurrently.
+        if (hidden.length > 0) {
+            if (typeof IntersectionObserver === 'undefined') {
+                console.warn("IntersectionObserver not available; hidden mermaid diagrams will not render.");
+            } else {
+                _renderQueue = Promise.resolve();
+                _lazyObserver = new IntersectionObserver((entries) => {
+                    for (const entry of entries) {
+                        if (entry.isIntersecting && entry.target.getAttribute("data-processed") !== "true") {
+                            _lazyObserver.unobserve(entry.target);
+                            const el = entry.target;
+                            _renderQueue = _renderQueue.then(async () => {
+                                try {
+                                    await mermaid.run({ nodes: [el] });
+                                    el.removeAttribute('data-mermaid-deferred');
+                                    // Apply zoom to the now-rendered diagram, matching
+                                    // the decoration visible diagrams receive.
+                                    if (false) {
+                                        addZoomToSvgs(d3.selectAll("").select(function() {
+                                            return this.querySelector("svg");
+                                        }));
+                                    }
+                                } catch (e) {
+                                    console.error("Mermaid deferred rendering failed:", e);
+                                    el.removeAttribute('data-mermaid-deferred');
+                                    el.setAttribute('data-mermaid-render-failed', 'true');
+                                }
+                            });
+                        }
+                    }
+                });
+                hidden.forEach((el) => _lazyObserver.observe(el));
+            }
+        }
+    }
+
+    all_mermaids = document.querySelectorAll(".mermaid");
+    // Exclude deferred (hidden) and render-failed elements from completion checks
+    const mermaids_active = document.querySelectorAll(".mermaid:not([data-mermaid-deferred]):not([data-mermaid-render-failed])");
+    const mermaids_processed = document.querySelectorAll(".mermaid:not([data-mermaid-deferred]):not([data-mermaid-render-failed])[data-processed='true']");
+
+    if (false) {
+        const mermaids_to_add_zoom = 0 === -1 ? mermaids_active.length : 0;
+        if(mermaids_to_add_zoom > 0) {
+            var svgs = d3.selectAll("").select(function() {
+                return this.querySelector("svg");
+            });
+            // Wait until every active (visible) diagram has rendered. Deferred
+            // diagrams are excluded, so a fixed d3_node_count that counts a
+            // hidden diagram no longer loops forever waiting for its SVG.
+            if(mermaids_active.length !== mermaids_processed.length) {
+                setTimeout(() => runMermaid(false), 200);
+                return;
+            }
+            addZoomToSvgs(svgs);
+        }
+    } else if(mermaids_active.length !== mermaids_processed.length) {
+        // Wait for mermaid to process all diagrams
+        setTimeout(() => runMermaid(false), 200);
+        return;
+    }
+
+    // Stop here if not adding fullscreen capability
+    if (!true) return;
+
+    if (modal !== null ) {
+        // Destroy existing modal
+        modal.remove();
+        modal = null;
+        modalContent = null;
+    }
+
+    modal = document.createElement('div');
+    modal.className = 'mermaid-fullscreen-modal' + (darkTheme ? ' dark-theme' : '');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', 'Fullscreen diagram viewer');
+    modal.innerHTML = `
+        <button class="mermaid-fullscreen-close${darkTheme ? ' dark-theme' : ''}" aria-label="Close fullscreen">✕</button>
+        <div class="mermaid-container-fullscreen${darkTheme ? ' dark-theme' : ''}"></div>
+    `;
+    document.body.appendChild(modal);
+
+    modalContent = modal.querySelector('.mermaid-container-fullscreen');
+    const closeBtn = modal.querySelector('.mermaid-fullscreen-close');
+
+    closeModal = () => {
+        modal.classList.remove('active');
+        modalContent.innerHTML = '';
+        document.body.style.overflow = ''
+        window.scrollTo({left: previousScrollOffset[0], top: previousScrollOffset[1], behavior: 'instant'});
+    };
+
+    closeBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+    document.querySelectorAll('.mermaid').forEach((mermaidDiv) => {
+        if (mermaidDiv.parentNode.classList.contains('mermaid-container') ||
+            mermaidDiv.closest('.mermaid-fullscreen-modal')) {
+            // Already processed, adjust button class if needed
+            const existingBtn = mermaidDiv.parentNode.querySelector('.mermaid-fullscreen-btn');
+            if (existingBtn) {
+                existingBtn.className = 'mermaid-fullscreen-btn' + (darkTheme ? ' dark-theme' : '');
+            }
+            return;
+        }
+
+        const container = document.createElement('div');
+        container.className = 'mermaid-container';
+        mermaidDiv.parentNode.insertBefore(container, mermaidDiv);
+        container.appendChild(mermaidDiv);
+
+        const fullscreenBtn = document.createElement('button');
+        fullscreenBtn.className = 'mermaid-fullscreen-btn' + (darkTheme ? ' dark-theme' : '');
+        fullscreenBtn.setAttribute('aria-label', 'View diagram in fullscreen');
+        fullscreenBtn.textContent = "\u26f6";
+        fullscreenBtn.style.opacity = "50%";
+
+        // Calculate dynamic position based on diagram's margin and padding
+        const diagramStyle = window.getComputedStyle(mermaidDiv);
+        const marginTop = parseFloat(diagramStyle.marginTop) || 0;
+        const marginRight = parseFloat(diagramStyle.marginRight) || 0;
+        const paddingTop = parseFloat(diagramStyle.paddingTop) || 0;
+        const paddingRight = parseFloat(diagramStyle.paddingRight) || 0;
+        fullscreenBtn.style.top = `${marginTop + paddingTop + 4}px`;
+        fullscreenBtn.style.right = `${marginRight + paddingRight + 4}px`;
+
+        fullscreenBtn.addEventListener('click', () => {
+            previousScrollOffset = [window.scrollX, window.scrollY];
+            const clone = mermaidDiv.cloneNode(true);
+            modalContent.innerHTML = '';
+            modalContent.appendChild(clone);
+
+            const svg = clone.querySelector('svg');
+            if (svg) {
+                svg.removeAttribute('width');
+                svg.removeAttribute('height');
+                svg.style.width = '100%';
+                svg.style.height = 'auto';
+                svg.style.maxWidth = '100%';
+                svg.style.display = 'block';
+
+                if (false) {
+                    setTimeout(() => {
+                        const g = svg.querySelector('g');
+                        if (g) {
+                            var svgD3 = d3.select(svg);
+                            svgD3.html("<g class='wrapper'>" + svgD3.html() + "</g>");
+                            var inner = svgD3.select("g");
+                            var zoom = d3.zoom().on("zoom", function(event) {
+                                inner.attr("transform", event.transform);
+                            });
+                            svgD3.call(zoom);
+                        }
+                    }, 100);
+                }
+            }
+
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        });
+        container.appendChild(fullscreenBtn);
+    });
+};
+
+
+
+const load = async () => {
+    initStyles();
+
+
+    await runMermaid(true);
+
+    const reRunIfThemeChanges = async () => {
+        const newDarkTheme = isDarkTheme();
+        if (newDarkTheme !== darkTheme) {
+            darkTheme = newDarkTheme;
+            console.log("Theme change detected, re-running mermaid with", darkTheme ? "dark" : "default", "theme");
+            await mermaid.initialize(
+                {...{"startOnLoad": false},
+                ...{ darkMode: darkTheme, theme: darkTheme ? "dark" : "default" },
+                }
+            );
+            await runMermaid(true);
+        }
+    };
+
+    // Update theme classes when theme changes
+    const themeObserver = new MutationObserver(reRunIfThemeChanges);
+    themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme']
+    });
+    themeObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme']
+    });
+};
+
+
+
+
+
+console.log("Initializing mermaid with", darkTheme ? "dark" : "default", "theme");
+mermaid.initialize(
+    {...{"startOnLoad": false},
+    ...{ darkMode: darkTheme, theme: darkTheme ? "dark" : "default" },
+    }
+);
+
+window.addEventListener("load", load);
+window.runMermaid = runMermaid;</script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_modules/enlace_metering/chat';</script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.0.1" />
+  
+    
+    <script src="../../_static/searchtools.js"></script>
+    <script src="../../_static/language_data.js"></script>
+    <script src="../../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">enlace_metering</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/i2mint/enlace_metering" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+        
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar hide-on-wide">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/i2mint/enlace_metering" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../index.html" class="nav-link">Module code</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">enlace_metering.chat</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <h1>Source code for enlace_metering.chat</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""A provider's own streaming chat, passed through to a page on the host's key.</span>
+
+<span class="sd">``fuel/1`` (:mod:`~enlace_metering.fuel`) carries one prompt and a text. A chat that calls</span>
+<span class="sd">tools needs its history, its tools and the provider's own events, so this route speaks the</span>
+<span class="sd">provider's wire: a page keeps the SDK it has and changes its base URL::</span>
+
+<span class="sd">    ledger = UsageLedger(store, overall=total_cap(50))</span>
+<span class="sd">    app = chat_app(</span>
+<span class="sd">        wire=GeminiWire(),</span>
+<span class="sd">        key=lambda: os.environ["AI_KEY"],      # read at each call, never sent to a page</span>
+<span class="sd">        ledger=ledger,</span>
+<span class="sd">        policy=per_group({"staff": credit_cap(20, lower_bound_at_proposed=True)}),</span>
+<span class="sd">        price=my_price,                        # (model, Usage) -&gt; USD</span>
+<span class="sd">        models=["m-1"],                        # and no other</span>
+<span class="sd">        origins=["https://apps.example.com"],</span>
+<span class="sd">    )</span>
+<span class="sd">    platform.mount("/api/ai/google", app)</span>
+
+<span class="sd">It is no open proxy. A :class:`ChatWire` says which one address is answered, refuses every</span>
+<span class="sd">field of a request it does not know, writes the body anew, and passes on only the fields</span>
+<span class="sd">of an answer that it knows. No header of the page reaches the provider and none of the</span>
+<span class="sd">provider's reaches the page. An error is told in the wire's own shape, in our words.</span>
+
+<span class="sd">A call is let in, counted and settled as in ``fuel/1`` (:mod:`~enlace_metering.selling`).</span>
+<span class="sd">An answer that stops before the provider says that it has ended is one that broke off.</span>
+
+<span class="sd">The key goes into one header of one request. It is not logged, and an event of an answer</span>
+<span class="sd">in which it stands is not passed on; a provider that sent it letter by letter would not be</span>
+<span class="sd">noticed before the last one.</span>
+<span class="sd">"""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">aclosing</span><span class="p">,</span> <span class="n">asynccontextmanager</span><span class="p">,</span> <span class="n">contextmanager</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextvars</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContextVar</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">replace</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timezone</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">AsyncContextManager</span><span class="p">,</span>
+    <span class="n">AsyncIterable</span><span class="p">,</span>
+    <span class="n">AsyncIterator</span><span class="p">,</span>
+    <span class="n">Callable</span><span class="p">,</span>
+    <span class="n">Iterable</span><span class="p">,</span>
+    <span class="n">Mapping</span><span class="p">,</span>
+    <span class="n">Optional</span><span class="p">,</span>
+    <span class="n">Protocol</span><span class="p">,</span>
+    <span class="n">Sequence</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">.ledger</span><span class="w"> </span><span class="kn">import</span> <span class="n">UsageLedger</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">GatePolicy</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.selling</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">DFLT_AT_ONCE</span><span class="p">,</span>
+    <span class="n">DFLT_SILENCE_S</span><span class="p">,</span>
+    <span class="n">FRAMING_TOKENS</span><span class="p">,</span>
+    <span class="n">Finish</span><span class="p">,</span>
+    <span class="n">FuelRefused</span><span class="p">,</span>
+    <span class="n">Price</span><span class="p">,</span>
+    <span class="n">Said</span><span class="p">,</span>
+    <span class="n">Sale</span><span class="p">,</span>
+    <span class="n">Till</span><span class="p">,</span>
+    <span class="n">_log_error</span><span class="p">,</span>
+    <span class="n">_to_its_end</span><span class="p">,</span>
+    <span class="n">most_tokens</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.web</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">DFLT_BODY_S</span><span class="p">,</span>
+    <span class="n">MAX_BODY</span><span class="p">,</span>
+    <span class="n">Desk</span><span class="p">,</span>
+    <span class="n">GroupsOf</span><span class="p">,</span>
+    <span class="n">PrincipalOf</span><span class="p">,</span>
+    <span class="n">Request</span><span class="p">,</span>
+    <span class="n">_stream</span><span class="p">,</span>
+    <span class="n">page_app</span><span class="p">,</span>
+    <span class="n">signed_in_groups</span><span class="p">,</span>
+    <span class="n">signed_in_user</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="c1">#: What a call is in the ledger.</span>
+<span class="n">CHAT_TOOL</span> <span class="o">=</span> <span class="s2">"chat.complete"</span>
+<span class="c1">#: The longest answer, in tokens, when the host names no other. What a model thinks before</span>
+<span class="c1">#: it speaks is part of it.</span>
+<span class="n">DFLT_MAX_OUTPUT_TOKENS</span> <span class="o">=</span> <span class="mi">4096</span>
+<span class="c1">#: The longest event of a provider's stream that is read, in bytes.</span>
+<span class="n">MAX_EVENT</span> <span class="o">=</span> <span class="mi">1024</span> <span class="o">*</span> <span class="mi">1024</span>
+<span class="c1">#: The longest answer that is read, in bytes as they come. It is also about what a page that</span>
+<span class="c1">#: does not read can keep in memory.</span>
+<span class="n">MAX_ANSWER</span> <span class="o">=</span> <span class="mi">8</span> <span class="o">*</span> <span class="mi">1024</span> <span class="o">*</span> <span class="mi">1024</span>
+<span class="c1">#: The longest that an answer may take from its first byte to its last, in seconds.</span>
+<span class="n">DFLT_LONGEST_S</span> <span class="o">=</span> <span class="mf">600.0</span>
+<span class="c1">#: How long a provider may take to be reached, in seconds.</span>
+<span class="n">CONNECT_S</span> <span class="o">=</span> <span class="mf">10.0</span>
+
+
+<div class="viewcode-block" id="ChatAsk">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.ChatAsk">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">ChatAsk</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What a page asks: a listed *model*, and a *body* that the wire wrote itself."""</span>
+
+    <span class="n">model</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">body</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">max_output_tokens</span><span class="p">:</span> <span class="nb">int</span></div>
+
+
+
+<div class="viewcode-block" id="Outgoing">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.Outgoing">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Outgoing</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""One request to the provider. Its headers hold the key: they are not shown."""</span>
+
+    <span class="n">url</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">headers</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="nb">repr</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">body</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="nb">repr</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="Incoming">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.Incoming">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Incoming</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The provider's answer: its *status*, its content type, and its bytes as they come."""</span>
+
+    <span class="n">status</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">chunks</span><span class="p">:</span> <span class="n">AsyncIterable</span><span class="p">[</span><span class="nb">bytes</span><span class="p">]</span></div>
+
+
+
+<span class="c1">#: Sends a request and gives the answer while the ``async with`` lasts. It follows no</span>
+<span class="c1">#: redirect, which would carry the key elsewhere, and does not try again by itself. When</span>
+<span class="c1">#: the provider cannot be reached it raises ``FuelRefused("busy")``: for any other error the</span>
+<span class="c1">#: call counts at the most it can cost, since nobody knows what was done.</span>
+<span class="n">Transport</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Outgoing</span><span class="p">],</span> <span class="n">AsyncContextManager</span><span class="p">[</span><span class="n">Incoming</span><span class="p">]]</span>
+
+
+<div class="viewcode-block" id="Piece">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.Piece">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Piece</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""One event of the answer: the *frame* that the page gets (empty: none), and what it</span>
+<span class="sd">    *said* for the bill."""</span>
+
+    <span class="n">frame</span><span class="p">:</span> <span class="nb">bytes</span>
+    <span class="n">said</span><span class="p">:</span> <span class="n">Said</span></div>
+
+
+
+<div class="viewcode-block" id="ChatWire">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.ChatWire">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ChatWire</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""One provider's streaming chat. It knows no key, no money and no connection."""</span>
+
+    <span class="c1">#: The headers that a page's SDK adds, for a page of another site.</span>
+    <span class="n">allow_headers</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="c1">#: Whether the provider bills nothing for a call that is stopped before its first</span>
+    <span class="c1">#: event.</span>
+    <span class="n">free_until_first</span><span class="p">:</span> <span class="nb">bool</span>
+
+<div class="viewcode-block" id="ChatWire.serves">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.ChatWire.serves">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">serves</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether *path* is the one that is answered."""</span></div>
+
+
+<div class="viewcode-block" id="ChatWire.asked">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.ChatWire.asked">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">asked</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">query</span><span class="p">:</span> <span class="nb">bytes</span><span class="p">,</span>
+        <span class="n">body</span><span class="p">:</span> <span class="nb">bytes</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">models</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+        <span class="n">max_output_tokens</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ChatAsk</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""What the page asks. Refuse whatever is not known to be safe to pay for."""</span></div>
+
+
+<div class="viewcode-block" id="ChatWire.request">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.ChatWire.request">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">request</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ask</span><span class="p">:</span> <span class="n">ChatAsk</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Outgoing</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The request to the provider, with the host's *key*."""</span></div>
+
+
+<div class="viewcode-block" id="ChatWire.read">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.ChatWire.read">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">read</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">answer</span><span class="p">:</span> <span class="n">Incoming</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">Piece</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The pieces of an answer with status 200. It raises when the provider says that</span>
+<span class="sd">        the answer broke, or stops before it said that it has ended."""</span></div>
+
+
+<div class="viewcode-block" id="ChatWire.refusal">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.ChatWire.refusal">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">refusal</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">status</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">FuelRefused</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""What the page is told when the provider answers with *status*, not 200."""</span></div>
+
+
+<div class="viewcode-block" id="ChatWire.error">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.ChatWire.error">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">error</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">refused</span><span class="p">:</span> <span class="n">FuelRefused</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""A refusal, in the shape that the page's SDK reads."""</span></div>
+
+
+<div class="viewcode-block" id="ChatWire.broken">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.ChatWire.broken">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">broken</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">refused</span><span class="p">:</span> <span class="n">FuelRefused</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The same as the last event of an answer that has begun."""</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="sse_data">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.sse_data">[docs]</a>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">sse_data</span><span class="p">(</span><span class="n">chunks</span><span class="p">:</span> <span class="n">AsyncIterable</span><span class="p">[</span><span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="nb">bytes</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The ``data`` of each server-sent event. What comes after the last blank line is no</span>
+<span class="sd">    whole event, and is left."""</span>
+    <span class="n">waiting</span><span class="p">,</span> <span class="n">seen</span> <span class="o">=</span> <span class="nb">bytearray</span><span class="p">(),</span> <span class="mi">0</span>
+    <span class="k">async</span> <span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">chunks</span><span class="p">:</span>
+        <span class="n">waiting</span> <span class="o">+=</span> <span class="n">chunk</span>
+        <span class="k">while</span> <span class="n">found</span> <span class="o">:=</span> <span class="n">_BLANK_LINE</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">waiting</span><span class="p">,</span> <span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">seen</span> <span class="o">-</span> <span class="mi">3</span><span class="p">)):</span>
+            <span class="n">block</span><span class="p">,</span> <span class="n">seen</span> <span class="o">=</span> <span class="nb">bytes</span><span class="p">(</span><span class="n">waiting</span><span class="p">[:</span> <span class="n">found</span><span class="o">.</span><span class="n">start</span><span class="p">()]),</span> <span class="mi">0</span>
+            <span class="k">del</span> <span class="n">waiting</span><span class="p">[:</span> <span class="n">found</span><span class="o">.</span><span class="n">end</span><span class="p">()]</span>
+            <span class="n">lines</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="sa">rb</span><span class="s2">"\r\n|\n|\r"</span><span class="p">,</span> <span class="n">block</span><span class="p">)</span>
+            <span class="n">data</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span><span class="p">[</span><span class="mi">5</span><span class="p">:]</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="sa">b</span><span class="s2">" "</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">lines</span> <span class="k">if</span> <span class="n">x</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="sa">b</span><span class="s2">"data:"</span><span class="p">)]</span>
+            <span class="k">if</span> <span class="n">data</span><span class="p">:</span>
+                <span class="k">yield</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+        <span class="n">seen</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">waiting</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">seen</span> <span class="o">&gt;</span> <span class="n">MAX_EVENT</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"an event is too long"</span><span class="p">)</span></div>
+
+
+
+<span class="n">_BLANK_LINE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">rb</span><span class="s2">"\r\n\r\n|\n\n|\r\r"</span><span class="p">)</span>
+
+<span class="c1">#: Whether what httpx says now is left out of the log: it may quote what it is sent.</span>
+<span class="n">_unheard</span><span class="p">:</span> <span class="n">ContextVar</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="n">ContextVar</span><span class="p">(</span><span class="s2">"_unheard"</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_heard</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="n">logging</span><span class="o">.</span><span class="n">LogRecord</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="k">return</span> <span class="ow">not</span> <span class="n">_unheard</span><span class="o">.</span><span class="n">get</span><span class="p">()</span>
+
+
+<span class="nd">@contextmanager</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_unlogged</span><span class="p">():</span>
+    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"httpx"</span><span class="p">,</span> <span class="s2">"httpcore.connection"</span><span class="p">,</span> <span class="s2">"httpcore.http11"</span><span class="p">,</span> <span class="s2">"httpcore.http2"</span><span class="p">):</span>
+        <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">addFilter</span><span class="p">(</span><span class="n">_is_heard</span><span class="p">)</span>  <span class="c1"># once: it is the same each time</span>
+    <span class="n">_unheard</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">yield</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="n">_unheard</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span>
+
+
+<span class="nd">@functools</span><span class="o">.</span><span class="n">lru_cache</span><span class="p">(</span><span class="n">maxsize</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_certificates</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""Read once: it takes a while."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
+
+    <span class="k">return</span> <span class="n">httpx</span><span class="o">.</span><span class="n">create_ssl_context</span><span class="p">(</span><span class="n">trust_env</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="httpx_transport">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.httpx_transport">[docs]</a>
+<span class="nd">@asynccontextmanager</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">httpx_transport</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Outgoing</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">Incoming</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The default :data:`Transport`. It reads no proxy or password from the host's</span>
+<span class="sd">    environment, logs nothing, and has no limit of its own on silence: the route has one.</span>
+<span class="sd">    A provider that cannot be reached is ``busy``, and has done no work."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">chunks</span><span class="p">(</span><span class="n">answer</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="nb">bytes</span><span class="p">]:</span>
+        <span class="n">coming</span> <span class="o">=</span> <span class="n">answer</span><span class="o">.</span><span class="n">aiter_bytes</span><span class="p">()</span>
+        <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">_unlogged</span><span class="p">():</span>
+                <span class="n">chunk</span> <span class="o">=</span> <span class="k">await</span> <span class="n">anext</span><span class="p">(</span><span class="n">coming</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">chunk</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">return</span>
+            <span class="k">yield</span> <span class="n">chunk</span>
+
+    <span class="n">client</span> <span class="o">=</span> <span class="n">httpx</span><span class="o">.</span><span class="n">AsyncClient</span><span class="p">(</span>
+        <span class="n">follow_redirects</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">trust_env</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">verify</span><span class="o">=</span><span class="n">_certificates</span><span class="p">(),</span>
+        <span class="n">timeout</span><span class="o">=</span><span class="n">httpx</span><span class="o">.</span><span class="n">Timeout</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">connect</span><span class="o">=</span><span class="n">CONNECT_S</span><span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">answer</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">_unlogged</span><span class="p">():</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">asked</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">build_request</span><span class="p">(</span>
+                    <span class="s2">"POST"</span><span class="p">,</span>
+                    <span class="n">request</span><span class="o">.</span><span class="n">url</span><span class="p">,</span>
+                    <span class="n">headers</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="p">),</span>
+                    <span class="n">content</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">body</span><span class="p">,</span>
+                <span class="p">)</span>
+                <span class="n">answer</span> <span class="o">=</span> <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">asked</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="k">except</span> <span class="p">(</span>
+                <span class="n">httpx</span><span class="o">.</span><span class="n">ConnectError</span><span class="p">,</span>
+                <span class="n">httpx</span><span class="o">.</span><span class="n">ConnectTimeout</span><span class="p">,</span>
+                <span class="n">httpx</span><span class="o">.</span><span class="n">LocalProtocolError</span><span class="p">,</span>
+                <span class="n">httpx</span><span class="o">.</span><span class="n">UnsupportedProtocol</span><span class="p">,</span>
+            <span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># nothing was sent</span>
+                <span class="n">_log_error</span><span class="p">(</span><span class="s2">"reaching the provider"</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+                <span class="k">raise</span> <span class="n">FuelRefused</span><span class="p">(</span><span class="s2">"busy"</span><span class="p">,</span> <span class="n">no_work</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="n">answer</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"content-type"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="k">yield</span> <span class="n">Incoming</span><span class="p">(</span><span class="n">answer</span><span class="o">.</span><span class="n">status_code</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">chunks</span><span class="p">(</span><span class="n">answer</span><span class="p">))</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">_unlogged</span><span class="p">():</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">answer</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">await</span> <span class="n">answer</span><span class="o">.</span><span class="n">aclose</span><span class="p">()</span>
+            <span class="k">finally</span><span class="p">:</span>
+                <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">aclose</span><span class="p">()</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_needs_httpx</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>  <span class="c1"># noqa: F401</span>
+    <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ImportError</span><span class="p">(</span>
+            <span class="s2">"chat_app reaches the provider with httpx: pip install httpx (it is what "</span>
+            <span class="s2">"enlace_metering[chat] adds), or give a transport of your own"</span>
+        <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_ChatEvents</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""An answer as the provider's wire writes it."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">wire</span><span class="p">:</span> <span class="n">ChatWire</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">wire</span> <span class="o">=</span> <span class="n">wire</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">begin</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
+        <span class="k">return</span> <span class="sa">b</span><span class="s2">""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">piece</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">piece</span><span class="p">:</span> <span class="n">Piece</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">piece</span><span class="o">.</span><span class="n">frame</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">end</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">finish</span><span class="p">:</span> <span class="n">Finish</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">finish</span><span class="o">.</span><span class="n">reason</span> <span class="o">==</span> <span class="s2">"stop"</span><span class="p">:</span>  <span class="c1"># the provider's own events have said so</span>
+            <span class="k">return</span> <span class="sa">b</span><span class="s2">""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="n">FuelRefused</span><span class="p">(</span><span class="s2">"failed"</span><span class="p">))</span>  <span class="c1"># it was cut, being too long</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">error</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">refused</span><span class="p">:</span> <span class="n">FuelRefused</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">wire</span><span class="o">.</span><span class="n">broken</span><span class="p">(</span><span class="n">refused</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="chat_app">
+<a class="viewcode-back" href="../../_autosummary/enlace_metering.chat.html#enlace_metering.chat_app">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">chat_app</span><span class="p">(</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">wire</span><span class="p">:</span> <span class="n">ChatWire</span><span class="p">,</span>
+    <span class="n">key</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">str</span><span class="p">],</span>
+    <span class="n">ledger</span><span class="p">:</span> <span class="n">UsageLedger</span><span class="p">,</span>
+    <span class="n">policy</span><span class="p">:</span> <span class="n">GatePolicy</span><span class="p">,</span>
+    <span class="n">price</span><span class="p">:</span> <span class="n">Price</span><span class="p">,</span>
+    <span class="n">models</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="n">origins</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="n">transport</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Transport</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">balance</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">float</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">max_output_tokens</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_MAX_OUTPUT_TOKENS</span><span class="p">,</span>
+    <span class="n">count_tokens</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">most_tokens</span><span class="p">,</span>
+    <span class="n">silence_s</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DFLT_SILENCE_S</span><span class="p">,</span>
+    <span class="n">longest_s</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DFLT_LONGEST_S</span><span class="p">,</span>
+    <span class="n">at_once</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_AT_ONCE</span><span class="p">,</span>
+    <span class="n">principal_of</span><span class="p">:</span> <span class="n">PrincipalOf</span> <span class="o">=</span> <span class="n">signed_in_user</span><span class="p">,</span>
+    <span class="n">groups_of</span><span class="p">:</span> <span class="n">GroupsOf</span> <span class="o">=</span> <span class="n">signed_in_groups</span><span class="p">,</span>
+    <span class="n">max_body</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">MAX_BODY</span><span class="p">,</span>
+    <span class="n">body_s</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DFLT_BODY_S</span><span class="p">,</span>
+    <span class="n">now</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">datetime</span><span class="p">]</span> <span class="o">=</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">),</span>
+<span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The ASGI app that answers a chat on *wire*, for the pages of *origins*.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        wire: the provider's wire (:class:`~enlace_metering.gemini.GeminiWire`).</span>
+<span class="sd">        key: gives the host's key, at each call. Without one the call is ``busy``.</span>
+<span class="sd">        models: the models that a page may name. Any other is refused, since the page</span>
+<span class="sd">            would show an answer of another model than it asked for. Name only models that</span>
+<span class="sd">            write text: *max_output_tokens* does not bound what a picture costs.</span>
+<span class="sd">        transport: reaches the provider (default: :func:`httpx_transport`, which needs</span>
+<span class="sd">            ``enlace_metering[chat]``).</span>
+<span class="sd">        count_tokens: the most tokens of a text; it is given the whole body.</span>
+<span class="sd">        longest_s: how long an answer may take, however much it goes on saying.</span>
+<span class="sd">        policy: give a cap with ``lower_bound_at_proposed=True``. A call that is stopped</span>
+<span class="sd">            before its first event costs the person nothing, but counts in a cap over</span>
+<span class="sd">            everybody: a *balance*, or a cap without that flag, does not hold back</span>
+<span class="sd">            somebody who does that again and again.</span>
+
+<span class="sd">    The others are those of :class:`~enlace_metering.fuel.MeteredModel` and</span>
+<span class="sd">    :func:`~enlace_metering.fuel.fuel_app`. A *policy* is asked for here:</span>
+<span class="sd">    :func:`~enlace_metering.policy.unlimited` to only record.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">models</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">models</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"models must list at least one model"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">max_output_tokens</span> <span class="o">&lt;</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"max_output_tokens must be 1 or more"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">policy</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"a chat needs a policy: unlimited() to only record"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">transport</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">_needs_httpx</span><span class="p">()</span>
+        <span class="n">transport</span> <span class="o">=</span> <span class="n">httpx_transport</span>
+    <span class="n">models</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">models</span><span class="p">)</span>
+    <span class="n">till</span> <span class="o">=</span> <span class="n">Till</span><span class="p">(</span>
+        <span class="n">ledger</span><span class="o">=</span><span class="n">ledger</span><span class="p">,</span>
+        <span class="n">price</span><span class="o">=</span><span class="n">price</span><span class="p">,</span>
+        <span class="n">policy</span><span class="o">=</span><span class="n">policy</span><span class="p">,</span>
+        <span class="n">balance</span><span class="o">=</span><span class="n">balance</span><span class="p">,</span>
+        <span class="n">silence_s</span><span class="o">=</span><span class="n">silence_s</span><span class="p">,</span>
+        <span class="n">at_once</span><span class="o">=</span><span class="n">at_once</span><span class="p">,</span>
+        <span class="n">count_tokens</span><span class="o">=</span><span class="n">count_tokens</span><span class="p">,</span>
+        <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">desk</span> <span class="o">=</span> <span class="n">Desk</span><span class="p">(</span>
+        <span class="n">origins</span><span class="o">=</span><span class="n">origins</span><span class="p">,</span>
+        <span class="n">principal_of</span><span class="o">=</span><span class="n">principal_of</span><span class="p">,</span>
+        <span class="n">groups_of</span><span class="o">=</span><span class="n">groups_of</span><span class="p">,</span>
+        <span class="n">max_body</span><span class="o">=</span><span class="n">max_body</span><span class="p">,</span>
+        <span class="n">body_s</span><span class="o">=</span><span class="n">body_s</span><span class="p">,</span>
+    <span class="p">)</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">the_key</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="p">(</span><span class="k">await</span> <span class="n">_to_its_end</span><span class="p">(</span><span class="n">key</span><span class="p">))</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[!-~]*"</span><span class="p">,</span> <span class="n">found</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"a key is one line of plain letters"</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - its words may hold the key</span>
+            <span class="n">_log_error</span><span class="p">(</span><span class="s2">"reading the key"</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="n">FuelRefused</span><span class="p">(</span><span class="s2">"busy"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">found</span><span class="p">:</span>
+            <span class="n">_log_error</span><span class="p">(</span><span class="s2">"reading the key"</span><span class="p">,</span> <span class="ne">LookupError</span><span class="p">())</span>
+            <span class="k">raise</span> <span class="n">FuelRefused</span><span class="p">(</span><span class="s2">"busy"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">found</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">bounded</span><span class="p">(</span><span class="n">chunks</span><span class="p">:</span> <span class="n">AsyncIterable</span><span class="p">[</span><span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="nb">bytes</span><span class="p">]:</span>
+        <span class="n">clock</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">get_running_loop</span><span class="p">()</span><span class="o">.</span><span class="n">time</span>
+        <span class="n">size</span><span class="p">,</span> <span class="n">until</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">clock</span><span class="p">()</span> <span class="o">+</span> <span class="n">longest_s</span>
+        <span class="k">async</span> <span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">chunks</span><span class="p">:</span>
+            <span class="n">size</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">chunk</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">size</span> <span class="o">&gt;</span> <span class="n">MAX_ANSWER</span> <span class="ow">or</span> <span class="n">clock</span><span class="p">()</span> <span class="o">&gt;</span> <span class="n">until</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ConnectionError</span><span class="p">(</span><span class="s2">"the provider's answer does not end"</span><span class="p">)</span>
+            <span class="k">yield</span> <span class="n">chunk</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">pieces</span><span class="p">(</span><span class="n">ask</span><span class="p">:</span> <span class="n">ChatAsk</span><span class="p">,</span> <span class="n">secret</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">Piece</span><span class="p">]:</span>
+        <span class="n">before</span> <span class="o">=</span> <span class="s2">""</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="n">transport</span><span class="p">(</span><span class="n">wire</span><span class="o">.</span><span class="n">request</span><span class="p">(</span><span class="n">ask</span><span class="p">,</span> <span class="n">secret</span><span class="p">))</span> <span class="k">as</span> <span class="n">answer</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">answer</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="mi">200</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">wire</span><span class="o">.</span><span class="n">refusal</span><span class="p">(</span><span class="n">answer</span><span class="o">.</span><span class="n">status</span><span class="p">)</span>
+            <span class="n">answer</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">answer</span><span class="p">,</span> <span class="n">chunks</span><span class="o">=</span><span class="n">bounded</span><span class="p">(</span><span class="n">answer</span><span class="o">.</span><span class="n">chunks</span><span class="p">))</span>
+            <span class="k">async</span> <span class="k">with</span> <span class="n">aclosing</span><span class="p">(</span><span class="n">wire</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">answer</span><span class="p">))</span> <span class="k">as</span> <span class="n">said</span><span class="p">:</span>
+                <span class="k">async</span> <span class="k">for</span> <span class="n">piece</span> <span class="ow">in</span> <span class="n">said</span><span class="p">:</span>
+                    <span class="n">heard</span> <span class="o">=</span> <span class="n">before</span> <span class="o">+</span> <span class="p">(</span><span class="n">piece</span><span class="o">.</span><span class="n">said</span><span class="o">.</span><span class="n">text</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">secret</span> <span class="ow">in</span> <span class="n">heard</span> <span class="ow">or</span> <span class="n">secret</span><span class="o">.</span><span class="n">encode</span><span class="p">()</span> <span class="ow">in</span> <span class="n">piece</span><span class="o">.</span><span class="n">frame</span><span class="p">:</span>
+                        <span class="k">raise</span> <span class="ne">ConnectionError</span><span class="p">(</span>
+                            <span class="s2">"the provider's answer cannot be passed on"</span>
+                        <span class="p">)</span>
+                    <span class="n">before</span> <span class="o">=</span> <span class="n">heard</span><span class="p">[</span><span class="o">-</span><span class="nb">len</span><span class="p">(</span><span class="n">secret</span><span class="p">)</span> <span class="p">:]</span>
+                    <span class="k">yield</span> <span class="n">piece</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">answer</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">parse</span><span class="p">(</span><span class="n">body</span><span class="p">:</span> <span class="nb">bytes</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ChatAsk</span><span class="p">:</span>
+            <span class="n">query</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">scope</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"query_string"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">""</span><span class="p">)</span>
+            <span class="n">limits</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">models</span><span class="o">=</span><span class="n">models</span><span class="p">,</span> <span class="n">max_output_tokens</span><span class="o">=</span><span class="n">max_output_tokens</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">wire</span><span class="o">.</span><span class="n">asked</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">query</span><span class="p">,</span> <span class="n">body</span><span class="p">,</span> <span class="o">**</span><span class="n">limits</span><span class="p">)</span>
+
+        <span class="n">caller</span><span class="p">,</span> <span class="n">ask</span> <span class="o">=</span> <span class="k">await</span> <span class="n">desk</span><span class="o">.</span><span class="n">asked</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">parse</span><span class="p">)</span>
+        <span class="n">secret</span> <span class="o">=</span> <span class="k">await</span> <span class="n">the_key</span><span class="p">()</span>
+        <span class="n">sale</span> <span class="o">=</span> <span class="n">Sale</span><span class="p">(</span>
+            <span class="n">tool</span><span class="o">=</span><span class="n">CHAT_TOOL</span><span class="p">,</span>
+            <span class="n">model</span><span class="o">=</span><span class="n">ask</span><span class="o">.</span><span class="n">model</span><span class="p">,</span>
+            <span class="n">max_output_tokens</span><span class="o">=</span><span class="n">ask</span><span class="o">.</span><span class="n">max_output_tokens</span><span class="p">,</span>
+            <span class="n">read</span><span class="o">=</span><span class="k">lambda</span><span class="p">:</span> <span class="n">count_tokens</span><span class="p">(</span><span class="n">ask</span><span class="o">.</span><span class="n">body</span><span class="p">)</span> <span class="o">+</span> <span class="n">FRAMING_TOKENS</span><span class="p">,</span>
+            <span class="n">pieces</span><span class="o">=</span><span class="k">lambda</span><span class="p">:</span> <span class="n">pieces</span><span class="p">(</span><span class="n">ask</span><span class="p">,</span> <span class="n">secret</span><span class="p">),</span>
+            <span class="n">said</span><span class="o">=</span><span class="k">lambda</span> <span class="n">piece</span><span class="p">:</span> <span class="n">piece</span><span class="o">.</span><span class="n">said</span><span class="p">,</span>
+            <span class="n">passed</span><span class="o">=</span><span class="k">lambda</span> <span class="n">piece</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">piece</span><span class="o">.</span><span class="n">frame</span><span class="p">),</span>
+            <span class="n">free_until_first</span><span class="o">=</span><span class="n">wire</span><span class="o">.</span><span class="n">free_until_first</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">await</span> <span class="n">_stream</span><span class="p">(</span><span class="n">till</span><span class="o">.</span><span class="n">sell</span><span class="p">(</span><span class="n">caller</span><span class="p">,</span> <span class="n">sale</span><span class="p">),</span> <span class="n">request</span><span class="p">,</span> <span class="n">_ChatEvents</span><span class="p">(</span><span class="n">wire</span><span class="p">))</span>
+
+    <span class="k">return</span> <span class="n">page_app</span><span class="p">(</span>
+        <span class="n">origins</span><span class="o">=</span><span class="n">desk</span><span class="o">.</span><span class="n">origins</span><span class="p">,</span>
+        <span class="n">routes</span><span class="o">=</span><span class="k">lambda</span> <span class="n">path</span><span class="p">:</span> <span class="p">{</span><span class="s2">"POST"</span><span class="p">:</span> <span class="n">answer</span><span class="p">}</span> <span class="k">if</span> <span class="n">wire</span><span class="o">.</span><span class="n">serves</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="k">else</span> <span class="p">{},</span>
+        <span class="n">error_body</span><span class="o">=</span><span class="n">wire</span><span class="o">.</span><span class="n">error</span><span class="p">,</span>
+        <span class="n">allow_headers</span><span class="o">=</span><span class="n">wire</span><span class="o">.</span><span class="n">allow_headers</span><span class="p">,</span>
+    <span class="p">)</span></div>
+
+
+
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s2">"CHAT_TOOL"</span><span class="p">,</span>
+    <span class="s2">"ChatAsk"</span><span class="p">,</span>
+    <span class="s2">"ChatWire"</span><span class="p">,</span>
+    <span class="s2">"Incoming"</span><span class="p">,</span>
+    <span class="s2">"Outgoing"</span><span class="p">,</span>
+    <span class="s2">"Piece"</span><span class="p">,</span>
+    <span class="s2">"Transport"</span><span class="p">,</span>
+    <span class="s2">"chat_app"</span><span class="p">,</span>
+    <span class="s2">"httpx_transport"</span><span class="p">,</span>
+    <span class="s2">"sse_data"</span><span class="p">,</span>
+<span class="p">]</span>
+</pre></div>
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>
