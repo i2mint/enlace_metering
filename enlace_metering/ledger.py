@@ -59,7 +59,9 @@ def _as_utc(dt: datetime) -> datetime:
     which in a fail-closed middleware would turn one badly-stamped ledger row into a
     hard failure of every subsequent gated call.
     """
-    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)  # rows are filed by the month of UTC
 
 
 def _money(value) -> Optional[float]:
@@ -107,6 +109,7 @@ def _spend(
     *,
     lower_bound_at_proposed: bool,
     started_at_proposed: bool,
+    written_off_too: bool = False,
 ) -> float:
     """The cost of the *entries* at/after *since* (:meth:`UsageLedger.spend_since`)."""
     total = 0.0
@@ -120,7 +123,7 @@ def _spend(
         elif (
             lower_bound_at_proposed
             and entry.get("cost_is_lower_bound") is True
-            and entry.get("error") != ABANDONED  # written off, at nothing
+            and (written_off_too or entry.get("error") != ABANDONED)
         ):
             most = _money(entry.get("most_cost_usd"))
             if most is None:
@@ -165,7 +168,11 @@ class UsageLedger:
     ``overall`` is a policy that every call on this ledger is held to, whoever makes it
     and by whichever route, beside the policy of the route:
     ``UsageLedger(store, overall=total_cap(50))``. It is given here, once, so that no
-    route can forget it. :mod:`~enlace_metering.admission` asks it.
+    route can forget it. :mod:`~enlace_metering.admission` asks it, for the calls that
+    come through this object: another ledger over the same store has none unless you
+    give it one, and two store objects over the same files do not wait for each other.
+    It is asked with the whole store held, so it must not wait for a person's rows
+    (:func:`settle_abandoned <enlace_metering.fuel.settle_abandoned>` does), nor hang.
     """
 
     store: MutableMapping
@@ -192,11 +199,16 @@ class UsageLedger:
             with _remembering:
                 self._last_write[0] = object()
                 self._settled.pop(key, None)
-        if self.keys_under and not self._listing_seen:
-            if key not in self.keys_under(f"{principal}/"):
+        if not self._listing_seen:
+            if self.keys_under and key not in self.keys_under(f"{principal}/"):
                 raise ValueError(
                     f"keys_under does not list {key!r}, which was just written: give "
                     "the listing of this very store, or none"
+                )
+            if self.overall and key not in list(self.store):
+                raise ValueError(
+                    f"the store does not list {key!r}, which was just written, so "
+                    "nothing can be summed over everybody"
                 )
             self._listing_seen.append(True)
         return key
@@ -265,7 +277,9 @@ class UsageLedger:
         lower_bound_at_proposed: bool = False,
         started_at_proposed: bool = False,
     ) -> float:
-        """What :meth:`spend_since` says, of everybody together.
+        """What :meth:`spend_since` says, of everybody together. One difference: with
+        ``lower_bound_at_proposed`` a call that was written off still counts at its
+        estimate, since the provider may have billed it.
 
         It lists the names of all rows, and reads those since *since*: give the ledger
         ``remember_settled=True`` to read each settled one once.
@@ -276,6 +290,7 @@ class UsageLedger:
             since,
             lower_bound_at_proposed=lower_bound_at_proposed,
             started_at_proposed=started_at_proposed,
+            written_off_too=True,
         )
 
     def spend_since(

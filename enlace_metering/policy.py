@@ -431,13 +431,17 @@ def per_group(
 
 def total_cap(usd_per_period: float, *, period: str = "month") -> GatePolicy:
     """Deny everybody once all that everybody spent in the current calendar ``period``
-    reaches ``usd_per_period``: the most that the bill can be.
+    reaches ``usd_per_period``: the most that this ledger lets in, by the prices and
+    estimates it is given. (Set a limit at the provider too, if it has one.)
 
     Give it to the ledger, not to a route: ``UsageLedger(store, overall=total_cap(50))``.
     There it is checked and the call written as one step, whoever calls; as a route's
     policy, the calls of two people could pass it together. Calls under way count at
-    their estimate, and one whose cost is not known at the most it can have cost. The
-    refusal says nothing of what others spent.
+    their estimate, and one whose cost is not known at the most it can have cost, also
+    once it was written off. A person's own cap counts the same way only with
+    ``lower_bound_at_proposed=True``: without it, somebody whose calls keep breaking off
+    pays little, and can use this up for everybody. The refusal says nothing of what
+    others spent.
 
     It needs a :class:`~enlace_metering.ledger.UsageLedger`, which lists all its rows for
     each call: give it ``remember_settled=True``.
@@ -474,7 +478,8 @@ def only_while(is_on: Callable[[], bool]) -> GatePolicy:
     *serve*, not for something that says *stop*: ``only_while(Path("serving").exists)``
     is off when the file, its folder or its disk is gone. To stop every route at once,
     give it to the ledger: ``UsageLedger(store, overall=require_all(only_while(is_on),
-    total_cap(50)))``. It is asked for each call; one that is under way goes on to its end.
+    total_cap(50)))``. It is asked for each call, and must answer at once: others wait
+    for it. A call that is under way goes on to its end.
 
     >>> only_while(lambda: True)(None).allow, only_while(lambda: "yes")(None).allow
     (True, False)

@@ -74,7 +74,7 @@ A tool that runs has no cost yet, and an agent sends calls in parallel: thirty c
 
 ### One limit over everybody, and a switch
 
-The bill of a key that many people use is bounded by a cap over all of them. It is given to the ledger, once, and holds for every endpoint on it:
+A key that many people use needs a cap over all of them. It is given to the ledger, once, and holds for every call that is let in through that ledger object:
 
 ```python
 from pathlib import Path
@@ -85,19 +85,26 @@ ledger = em.UsageLedger(
     remember_settled=True,
     overall=em.require_all(em.only_while(serving.exists), em.total_cap(50, period="month")),
 )
-limits = em.per_group({"staff": em.credit_cap(20), "friends": em.credit_cap(2)})
+limits = em.per_group({
+    "staff": em.credit_cap(20, lower_bound_at_proposed=True),
+    "friends": em.credit_cap(2, lower_bound_at_proposed=True),    # see "one person" below
+})
 # em.mk_fuel_proxy(ledger=ledger, policy=limits, …)
 ```
 
 | Question | Answer |
 |---|---|
-| What does `total_cap` count? | what everybody spent, calls under way at the most they can cost, and a call that broke off at the most it *can have* cost, though the person pays only for what was seen |
-| And a call that the provider refused? | nothing, when `call_model` raises `FuelRefused`; any other error before the first word counts at the most, since nobody knows |
+| What does `total_cap` count? | what everybody spent, calls under way at the most they can cost, and a call whose usage was not told to the end at the most it *can have* cost, though the person pays only for what was seen. So let `call_model` yield its `Usage` last |
+| Can one person use it up for everybody? | yes, up to their own cap, so give each one. With `lower_bound_at_proposed=True` that cap counts broken-off calls as the common one does; without it, somebody who keeps closing answers early pays little, and closes the service. A provider that keeps failing uses it up too: a [`rolling_window_calls`](#policies-the-strategy-library) slows that down |
+| And a call that the provider refused? | nothing, when `call_model` raises `FuelRefused("busy")`, `"rate_limit"` or another that says no work was done. Any other error before the first word, `declined` too, counts at the most, since nobody knows |
+| And calls that a killed server left? | the person no longer pays for them after `settle_abandoned`; the common cap goes on counting them |
 | Can the calls of two people pass it together? | not within one process: the check and the first record are one step for the whole store |
 | When is the switch off? | whenever `is_on()` gives anything but `True`, an error too. Then no call starts and a page is told `busy`; calls under way go on to their end. Restart the server to cut them |
 | What if one row cannot be read? | nobody is served until it is mended: a sum that skips a row is no cap. The log names the row |
-| How long does it take? | it lists all rows for each call: with 10,000 of them in files, 0.04 s, and 0.3 s the first time after a start (with `remember_settled=True`) |
-| MCP tools? | `MeteringMiddleware` refuses such a ledger, since it would not ask it. Give the tools a store of their own |
+| How long does it take? | it lists all rows for each call and each hello: with 10,000 of them in files, 0.04 s, and 0.3 s the first time after a start (with `remember_settled=True`) |
+| MCP tools? | `MeteringMiddleware` refuses such a ledger, since it would not ask it. Tools that spend on the same key are outside this cap and this switch: give them a store, a cap and a switch of their own, and leave them room in the budget |
+| May rows be removed? | not those of the current period: the sum falls by them |
+| Is it the most I can be billed? | it is the most that is let in, by your `price` and your estimates, by months of UTC, in one process. Set a limit at the provider too |
 
 A person's own cap is one sum over all pages they use; `per_page` is the exception. The groups are those of `groups_of(scope)`, by default the ones enlace_auth found; when they cannot be told, the call is refused.
 

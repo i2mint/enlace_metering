@@ -72,6 +72,7 @@ from typing import (
     Awaitable,
     Callable,
     Collection,
+    Hashable,
     Iterable,
     Mapping,
     Optional,
@@ -121,6 +122,8 @@ _ENDS = (asyncio.CancelledError, KeyboardInterrupt, SystemExit)
 #: its own, and one that we caused is not one that costs nothing.
 _given_up: "weakref.WeakSet" = weakref.WeakSet()
 
+#: The refusals that say the provider did no work. (To decline, it read the prompt.)
+_NOT_RUN = ("rate_limit", "busy", "no_credit", "no_source", "model")
 #: What each refusal code is as an HTTP status, before a stream starts, and the one
 #: sentence that goes with it. A provider's own words are never sent.
 REFUSALS: Mapping[str, tuple[int, str]] = {
@@ -687,7 +690,8 @@ def settle_abandoned(
     """Settle at nothing the calls that a process left at their highest price when it was
     killed, and say how many.
 
-    Nobody knows what they used, and the person did not end them. *older_than*: longer
+    Nobody knows what they used, and the person did not end them. (A cap over everybody,
+    :func:`~enlace_metering.policy.total_cap`, goes on counting them.) *older_than*: longer
     than any call can last, or one that still runs is settled too. *tools*: whose calls,
     by the ``tool`` of their rows; name your MCP tools too when :func:`prepaid_balance`
     or a cap with ``started_at_proposed`` counts them. Run it when the server starts, or
@@ -768,8 +772,10 @@ class MeteredModel:
             error before any text or ``Usage`` costs the person nothing: if your provider
             bills you for such a call, yield its ``Usage`` before you raise. A cap over
             what may have been spent (:func:`~enlace_metering.policy.total_cap`) counts
-            such an error at the most the call can cost, but a :class:`FuelRefused` at
-            nothing: raise that when the provider says no.
+            such an error at the most the call can cost, but one that says the provider
+            did no work at nothing: raise ``FuelRefused("busy")`` or ``"rate_limit"``
+            then. One request for each call: an SDK that tries again by itself is billed
+            for each, so turn that off.
         price: ``(model, Usage) -> USD``. It must not fall when either count grows.
         models: the models a page may name; the first is used for any other name.
         policy: a :data:`~enlace_metering.policy.GatePolicy` over the most the call can
@@ -833,7 +839,7 @@ class MeteredModel:
         self.policy = require_all(*gates)
         self.at_once, self.count_tokens = at_once, count_tokens
         self._running: Counter = Counter()
-        self._reading: dict[str, Future] = {}
+        self._reading: dict[Hashable, Future] = {}
         self._counting = threading.Lock()
 
     @contextmanager
@@ -852,21 +858,28 @@ class MeteredModel:
                     del self._running[who]
 
     async def _left(self, who: str) -> float:
-        """The balance of *who*. Whoever asks while it is being read waits for that one
-        reading: many hellos of one person take one thread, and none is refused."""
+        """The balance of *who*."""
+        return await self._shared(who, lambda: self.balance(who))
+
+    async def _shared(self, asked: Hashable, work: Callable[[], Any]) -> Any:
+        """What *work* finds. Whoever asks the same while it is being read waits for that
+        one reading: many hellos take one thread, and none is refused."""
         with self._counting:
-            reading = self._reading.get(who)
+            reading = self._reading.get(asked)
             if reading is None:
                 inside = contextvars.copy_context()
-                reading = _THREADS.submit(inside.run, self.balance, who)
-                self._reading[who] = reading
-                reading.add_done_callback(lambda _: self._reading.pop(who, None))
+                reading = _THREADS.submit(inside.run, work)
+                self._reading[asked] = reading
+                reading.add_done_callback(lambda _: self._reading.pop(asked, None))
         return await asyncio.shield(asyncio.wrap_future(reading))
 
     async def hello(self, caller: Caller) -> Mapping[str, Any]:
         fuel = {"label": self.label, "unit": self.unit}
-        if self.ledger.overall is not None:
-            await _to_its_end(lambda: self._open_to(caller))
+        if getattr(self.ledger, "overall", None) is not None:
+            asked = "open", caller.origin, frozenset(caller.groups)
+            refused = await self._shared(asked, lambda: self._closed_to(caller))
+            if refused is not None:
+                raise refused
         if self.balance is None:
             return fuel
         left = await self._left(safe_principal(caller.principal))
@@ -874,16 +887,21 @@ class MeteredModel:
             raise FuelRefused("no_credit")
         return {**fuel, "balance": self._sold(left)}
 
-    def _open_to(self, caller: Caller) -> None:
-        """Refuse a hello while no call would be let in, whoever asks."""
+    def _closed_to(self, caller: Caller) -> Optional[FuelRefused]:
+        """What a hello is told while the ledger's ``overall`` lets no call in."""
         try:
-            request = GateRequest(caller.principal, self.ledger, self.now())
+            request = GateRequest(
+                caller.principal,
+                self.ledger,
+                self.now(),
+                origin=caller.origin,
+                groups=caller.groups,
+            )
             decision = self.ledger.overall(request)
+            return None if decision.allow else _refusal(decision)
         except Exception as e:  # noqa: BLE001 - as for a call
             _log_error("telling whether the service is open", e)
-            raise FuelRefused("busy") from None
-        if not decision.allow:
-            raise _refusal(decision)
+            return FuelRefused("busy")
 
     async def complete(self, caller: Caller, ask: Ask):
         caller = replace(caller, principal=safe_principal(caller.principal))
@@ -936,8 +954,9 @@ class MeteredModel:
                     row["error"] = "TimeoutError"
                     raise FuelRefused("busy") from None
                 stopped = False  # it is the provider's own doing
-                refused = isinstance(e, FuelRefused)
-                row["error"] = e.code if refused else type(e).__name__
+                known = isinstance(e, FuelRefused)
+                row["error"] = e.code if known else type(e).__name__
+                refused = known and e.code in _NOT_RUN
                 if isinstance(e, asyncio.CancelledError):  # of a task inside it
                     raise FuelRefused("failed") from None
                 if isinstance(e, (TimeoutError, asyncio.TimeoutError)):  # its own limit
@@ -946,6 +965,7 @@ class MeteredModel:
             finally:
                 if "id" in row:  # it was written: say what became of it
                     how = dict(ran=ran, ended=ended, stopped=stopped, refused=refused)
+                    how["overran"] = room < 0
                     cost = self._settled(ask, row, used, untold, **how)
                     await _to_its_end(lambda: self._settle(row, cost))
         metadata: dict = {"model": ask.model, "cost": self._sold(row["cost_usd"])}
@@ -966,9 +986,8 @@ class MeteredModel:
         """*usd* in the unit it is sold in."""
         return round(usd * self._per_usd, 6)
 
-    def _row(self, caller: Caller, ask: Ask) -> dict:
+    def _row(self, caller: Caller, ask: Ask, now: datetime) -> dict:
         """The call's row in the ledger, at the most it can cost."""
-        now = self.now()
         most = Usage(self._read_by(ask), ask.max_output_tokens)
         return {
             "id": f"{time.time_ns()}-{uuid.uuid4().hex}-fuel",
@@ -997,13 +1016,16 @@ class MeteredModel:
         (:func:`~enlace_metering.admission.admit`). What cannot be told (a price, a
         balance, the ledger) refuses the call."""
         try:
-            new = self._row(caller, ask)
+            now = (
+                self.now()
+            )  # once: at a month's end, asked and written in the same one
+            new = self._row(caller, ask, now)
             row.update(
                 admit(
                     self.ledger,
                     self.policy,
                     new,
-                    now=self.now(),
+                    now=now,
                     groups=caller.groups,
                 )
             )
@@ -1016,7 +1038,7 @@ class MeteredModel:
             raise FuelRefused("busy") from None
 
     def _settled(
-        self, ask, row, used, untold: list, *, ran, ended, stopped, refused
+        self, ask, row, used, untold: list, *, ran, ended, stopped, refused, overran
     ) -> dict:
         """What the row says at the end. A call whose usage was not told to the last word
         counts the most it can have used, and says that this is no exact figure. One that
@@ -1043,6 +1065,8 @@ class MeteredModel:
                 most = max(ask.max_output_tokens, told.output_tokens)
                 read = told.input_tokens or self._read_by(ask)
                 used = Usage(read, min(wrote, most))
+                if overran:  # it keeps to no cap: all that it wrote may be billed
+                    most = max(most, wrote)
                 fields["most_cost_usd"] = self._priced(ask.model, Usage(read, most))
             cost = self._priced(ask.model, used)
         except Exception as e:  # noqa: BLE001 - keep the most it can cost
