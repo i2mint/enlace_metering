@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from typing import Callable, Mapping, Optional, Protocol
+from typing import Callable, Collection, Mapping, Optional, Protocol
 
 
 class UsageQuery(Protocol):
@@ -59,8 +59,9 @@ class Decision:
     """A gate outcome. ``allow`` is the verdict; ``reason`` is a human-facing
     explanation (surfaced to the caller on denial, and useful as a remaining-budget
     note on approval). ``remaining_usd`` is set by cap policies when meaningful,
-    ``call_too_large`` by one that will refuse this call whenever it is made, and
-    ``no_credit`` by one that will refuse it until credit is bought.
+    ``call_too_large`` by one that will refuse this call whenever it is made,
+    ``no_credit`` by one that will refuse it until credit is bought, and ``closed`` by
+    one that refuses everybody (:func:`only_while`).
     """
 
     allow: bool
@@ -68,6 +69,7 @@ class Decision:
     remaining_usd: Optional[float] = None
     call_too_large: bool = False
     no_credit: bool = False
+    closed: bool = False
 
     def __bool__(self) -> bool:  # so `if policy(req): ...` reads naturally
         return self.allow
@@ -82,7 +84,8 @@ class GateRequest:
     is this call's *estimated* cost when the host can estimate it (else ``None`` — the
     gate then blocks on already-accumulated usage, the "you've hit your limit" model);
     ``tool`` is the operation name (for logging / per-tool policies); ``origin`` is the
-    page the call comes from, where there is one (:func:`per_page`).
+    page the call comes from, where there is one (:func:`per_page`); ``groups`` are the
+    names of the groups that the host puts this person in (:func:`per_group`).
     """
 
     principal: str
@@ -91,6 +94,11 @@ class GateRequest:
     proposed_cost_usd: Optional[float] = None
     tool: Optional[str] = None
     origin: Optional[str] = None
+    groups: Collection[str] = frozenset()
+
+    def __post_init__(self):
+        if isinstance(self.groups, str):  # else each letter would be a group
+            raise TypeError("groups is a set of names, not one text")
 
 
 #: A gating strategy: decide whether ``request`` may proceed. Pure — no I/O beyond
@@ -112,6 +120,7 @@ def _under_way(counted: bool) -> str:
 
 
 _PERIODS = ("hour", "day", "week", "month")
+_ADVERBS = {"hour": "hourly", "day": "daily", "week": "weekly", "month": "monthly"}
 
 
 def _period_start(now: datetime, period: str) -> datetime:
@@ -390,6 +399,99 @@ def per_principal(
     return policy
 
 
+def per_group(
+    policies: Mapping[str, GatePolicy], *, default: Optional[GatePolicy] = None
+) -> GatePolicy:
+    """Route by the groups that the host puts a person in: ``{group: policy, ...}``.
+
+    The **first** group of *policies* that the person is in decides, so write the most
+    generous one first. Each person is held to it alone: it is no budget that a group
+    shares. ``default`` handles a person in none of them; without one, they are
+    **denied**, and so is everybody when nothing says who is in which group.
+
+    >>> policy = per_group({"staff": unlimited(), "friends": per_call_cap(1)})
+    >>> def may(*groups):
+    ...     request = GateRequest("ann", None, None, 2.0, groups=groups)
+    ...     return policy(request).allow
+    >>> may("friends", "staff"), may("friends"), may("others"), may()
+    (True, False, False, False)
+    """
+    ordered = tuple(policies.items())
+
+    def policy(request: GateRequest) -> Decision:
+        for group, chosen in ordered:
+            if group in request.groups:
+                return chosen(request)
+        if default is not None:
+            return default(request)
+        return Decision(False, "no usage policy for any group of this account")
+
+    return policy
+
+
+def total_cap(usd_per_period: float, *, period: str = "month") -> GatePolicy:
+    """Deny everybody once all that everybody spent in the current calendar ``period``
+    reaches ``usd_per_period``: the most that the bill can be.
+
+    Give it to the ledger, not to a route: ``UsageLedger(store, overall=total_cap(50))``.
+    There it is checked and the call written as one step, whoever calls; as a route's
+    policy, the calls of two people could pass it together. Calls under way count at
+    their estimate, and one whose cost is not known at the most it can have cost. The
+    refusal says nothing of what others spent.
+
+    It needs a :class:`~enlace_metering.ledger.UsageLedger`, which lists all its rows for
+    each call: give it ``remember_settled=True``.
+    """
+    if not usd_per_period >= 0:
+        raise ValueError("usd_per_period must be >= 0")
+    if period not in _PERIODS:
+        raise ValueError(f"period must be one of {_PERIODS}, got {period!r}")
+
+    def policy(request: GateRequest) -> Decision:
+        spent = request.ledger.spend_of_all_since(
+            _period_start(request.now, period),
+            lower_bound_at_proposed=True,
+            started_at_proposed=True,
+        )
+        proposed = request.proposed_cost_usd or 0.0
+        if spent < usd_per_period and spent + proposed <= usd_per_period:
+            return Decision(
+                True, f"within the {_ADVERBS[period]} limit of this service"
+            )
+        return Decision(
+            False,
+            f"the {_ADVERBS[period]} limit of this service is reached",
+            call_too_large=proposed > usd_per_period,
+        )
+
+    return policy
+
+
+def only_while(is_on: Callable[[], bool]) -> GatePolicy:
+    """A switch: allow only while ``is_on()`` answers exactly ``True``.
+
+    An error, ``None`` or any other answer is off. So let it look for something that says
+    *serve*, not for something that says *stop*: ``only_while(Path("serving").exists)``
+    is off when the file, its folder or its disk is gone. To stop every route at once,
+    give it to the ledger: ``UsageLedger(store, overall=require_all(only_while(is_on),
+    total_cap(50)))``. It is asked for each call; one that is under way goes on to its end.
+
+    >>> only_while(lambda: True)(None).allow, only_while(lambda: "yes")(None).allow
+    (True, False)
+    """
+
+    def policy(request: GateRequest) -> Decision:
+        try:
+            on = is_on()
+        except Exception:  # noqa: BLE001 - a switch that cannot be read is off
+            on = None
+        if on is True:
+            return Decision(True, "the service is on")
+        return Decision(False, "the service is switched off", closed=True)
+
+    return policy
+
+
 @dataclass(frozen=True)
 class _UsageOfPage:
     """The usage of a ledger that came from the pages of one origin."""
@@ -454,6 +556,9 @@ __all__ = [
     "rolling_window_calls",
     "balance_gate",
     "per_principal",
+    "per_group",
+    "total_cap",
+    "only_while",
     "per_page",
     "require_all",
 ]

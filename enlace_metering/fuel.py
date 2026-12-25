@@ -41,9 +41,8 @@ do, makes that exact for the prompt. What a model did and nobody told, thinking 
 first word say, is not seen and not paid.
 
 **Limits.** The check and the first row are one step for each person within a process (a
-lock); several processes sharing a store can each let one call through at the same moment,
-and so can calls of different people for a policy that adds up everybody's spending. The
-store must replace a row in one step: a row half written, and left so, refuses that
+lock), and for everybody together when the ledger has an ``overall`` policy; several
+processes sharing a store can each let one call through at the same moment. The store must replace a row in one step: a row half written, and left so, refuses that
 person's later calls. Pictures, tools and history are not part of ``fuel/1``.
 
 Dependency-free: plain ASGI, for any server that runs asyncio.
@@ -81,7 +80,8 @@ from typing import (
     Union,
 )
 
-from .ledger import ABANDONED, UsageLedger, _entry_ts, one_at_a_time, safe_principal
+from .admission import NotAdmitted, admit, settle
+from .ledger import ABANDONED, UsageLedger, _entry_ts, safe_principal, writing
 from .policy import (
     Decision,
     GatePolicy,
@@ -159,10 +159,11 @@ class FuelRefused(Exception):
 
 @dataclass(frozen=True)
 class Caller:
-    """Who is asking: the signed-in *principal*, on a page of *origin*."""
+    """Who is asking: the signed-in *principal*, on a page of *origin*, in *groups*."""
 
     principal: str
     origin: Optional[str] = None
+    groups: Collection[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -212,6 +213,11 @@ class FuelHandler(Protocol):
 PrincipalOf = Callable[
     [Mapping[str, Any]], Union[Optional[str], Awaitable[Optional[str]]]
 ]
+#: The groups that the request's account is in, given its ASGI scope.
+GroupsOf = Callable[
+    [Mapping[str, Any]],
+    Union[Optional[Iterable[str]], Awaitable[Optional[Iterable[str]]]],
+]
 #: Runs a model: pieces of text, and :class:`Usage` whenever it is known.
 CallModel = Callable[[Ask], AsyncIterator[Union[str, Usage]]]
 #: What a call costs, in USD, given the model and what was used.
@@ -231,6 +237,16 @@ def signed_in_user(scope: Mapping[str, Any]) -> Optional[str]:
     """
     user = (scope.get("state") or {}).get("user_id")
     return None if not user or user == "shared" else str(user)
+
+
+def signed_in_groups(scope: Mapping[str, Any]) -> Iterable[str]:
+    """The groups that enlace_auth's gate put beside the account
+    (``request.state.user_groups``), for :func:`~enlace_metering.policy.per_group`.
+
+    >>> signed_in_groups({"state": {"user_groups": {"staff"}}}), signed_in_groups({})
+    ({'staff'}, ())
+    """
+    return (scope.get("state") or {}).get("user_groups") or ()
 
 
 # --- The wire
@@ -293,6 +309,7 @@ def fuel_app(
     *,
     origins: Iterable[str],
     principal_of: PrincipalOf = signed_in_user,
+    groups_of: GroupsOf = signed_in_groups,
     max_body: int = MAX_BODY,
     body_s: float = DFLT_BODY_S,
 ):
@@ -302,7 +319,8 @@ def fuel_app(
     needs one of them in its ``Origin`` and a JSON body, so no other page can spend a
     signed-in person's credit; there is no way to allow every page. *principal_of* tells
     who is calling from the ASGI scope (default: enlace_auth's signed-in account); nobody
-    is a 401. A body longer than *max_body* bytes, or not there after *body_s* seconds, is
+    is a 401. *groups_of* tells the same way which groups they are in, at every call; when
+    it cannot, the call is refused. A body longer than *max_body* bytes, or not there after *body_s* seconds, is
     refused. Whatever goes wrong inside is answered with a code of the wire, and only the
     kind of the error is logged.
     """
@@ -313,11 +331,17 @@ def fuel_app(
             principal = principal_of(scope)
             if inspect.isawaitable(principal):
                 principal = await principal
+            groups = groups_of(scope) if principal else ()
+            if inspect.isawaitable(groups):
+                groups = await groups
+            if isinstance(groups, str):  # else each letter would be a group
+                raise TypeError("groups_of gives a set of names, not one text")
+            groups = frozenset(groups or ())
         except Exception as e:  # noqa: BLE001 - who it is cannot be told: nobody spends
             _log_error("telling who is calling", e)
             raise FuelRefused("busy") from None
         try:
-            return Caller(safe_principal(principal or ""), origin)
+            return Caller(safe_principal(principal or ""), origin, groups)
         except (ValueError, AttributeError):
             raise FuelRefused("no_source", status=401) from None
 
@@ -689,7 +713,7 @@ def settle_abandoned(
             continue
         if not ours or began is None or began >= before:
             continue
-        with one_at_a_time(ledger, row["principal"]):
+        with writing(ledger, row["principal"]):
             row = dict(ledger.store[key])
             if row["status"] == "started":  # it has not ended meanwhile
                 ended = {"status": "error", "error": ABANDONED, "cost_usd": 0.0}
@@ -742,7 +766,10 @@ class MeteredModel:
             ``max_output_tokens``, which the credit was checked for. It refuses with
             :class:`FuelRefused`; any other error is ``failed``, its words kept here. An
             error before any text or ``Usage`` costs the person nothing: if your provider
-            bills you for such a call, yield its ``Usage`` before you raise.
+            bills you for such a call, yield its ``Usage`` before you raise. A cap over
+            what may have been spent (:func:`~enlace_metering.policy.total_cap`) counts
+            such an error at the most the call can cost, but a :class:`FuelRefused` at
+            nothing: raise that when the provider says no.
         price: ``(model, Usage) -> USD``. It must not fall when either count grows.
         models: the models a page may name; the first is used for any other name.
         policy: a :data:`~enlace_metering.policy.GatePolicy` over the most the call can
@@ -838,12 +865,25 @@ class MeteredModel:
 
     async def hello(self, caller: Caller) -> Mapping[str, Any]:
         fuel = {"label": self.label, "unit": self.unit}
+        if self.ledger.overall is not None:
+            await _to_its_end(lambda: self._open_to(caller))
         if self.balance is None:
             return fuel
         left = await self._left(safe_principal(caller.principal))
         if left <= 0:
             raise FuelRefused("no_credit")
         return {**fuel, "balance": self._sold(left)}
+
+    def _open_to(self, caller: Caller) -> None:
+        """Refuse a hello while no call would be let in, whoever asks."""
+        try:
+            request = GateRequest(caller.principal, self.ledger, self.now())
+            decision = self.ledger.overall(request)
+        except Exception as e:  # noqa: BLE001 - as for a call
+            _log_error("telling whether the service is open", e)
+            raise FuelRefused("busy") from None
+        if not decision.allow:
+            raise _refusal(decision)
 
     async def complete(self, caller: Caller, ask: Ask):
         caller = replace(caller, principal=safe_principal(caller.principal))
@@ -859,6 +899,7 @@ class MeteredModel:
         untold: list[str] = []  # said since the usage was last told
         room = ask.max_output_tokens * MOST_CHARS_PER_TOKEN
         ran, ended, stopped, too_late = False, False, True, lambda: False
+        refused = False
         before = _cancels()
         with self._turn(caller.principal):
             try:
@@ -895,8 +936,8 @@ class MeteredModel:
                     row["error"] = "TimeoutError"
                     raise FuelRefused("busy") from None
                 stopped = False  # it is the provider's own doing
-                known = isinstance(e, FuelRefused)
-                row["error"] = e.code if known else type(e).__name__
+                refused = isinstance(e, FuelRefused)
+                row["error"] = e.code if refused else type(e).__name__
                 if isinstance(e, asyncio.CancelledError):  # of a task inside it
                     raise FuelRefused("failed") from None
                 if isinstance(e, (TimeoutError, asyncio.TimeoutError)):  # its own limit
@@ -904,7 +945,7 @@ class MeteredModel:
                 raise
             finally:
                 if "id" in row:  # it was written: say what became of it
-                    how = dict(ran=ran, ended=ended, stopped=stopped)
+                    how = dict(ran=ran, ended=ended, stopped=stopped, refused=refused)
                     cost = self._settled(ask, row, used, untold, **how)
                     await _to_its_end(lambda: self._settle(row, cost))
         metadata: dict = {"model": ask.model, "cost": self._sold(row["cost_usd"])}
@@ -952,42 +993,37 @@ class MeteredModel:
         return cost
 
     def _admit(self, row: dict, caller: Caller, ask: Ask) -> None:
-        """Fill *row*, ask the policy and write it, or refuse: one step, so that calls
-        side by side see each other. What cannot be told (a price, a balance, the
-        ledger) refuses the call."""
+        """Write the call down and fill *row* with it, or refuse
+        (:func:`~enlace_metering.admission.admit`). What cannot be told (a price, a
+        balance, the ledger) refuses the call."""
         try:
             new = self._row(caller, ask)
-            most = new["proposed_cost_usd"]
-            request = GateRequest(
-                principal=caller.principal,
-                ledger=self.ledger,
-                now=self.now(),
-                proposed_cost_usd=most,
-                tool=new["tool"],
-                origin=caller.origin,
+            row.update(
+                admit(
+                    self.ledger,
+                    self.policy,
+                    new,
+                    now=self.now(),
+                    groups=caller.groups,
+                )
             )
-            with one_at_a_time(self.ledger, caller.principal):
-                decision = self.policy(request)
-                if not decision.allow:
-                    raise _refusal(decision)
-                new.update(status="started", cost_usd=most)
-                try:
-                    self.ledger.record(new)
-                except Exception:  # it may be there all the same: no call will run
-                    never = {"status": "error", "error": "unwritten", "cost_usd": 0.0}
-                    self.ledger.record({**new, **never})
-                    raise
+        except NotAdmitted as e:
+            raise _refusal(e.decision) from None
         except FuelRefused:
             raise
         except Exception as e:  # noqa: BLE001 - nothing runs that is not written down
             _log_error("admitting a call", e)
             raise FuelRefused("busy") from None
-        row.update(new)
 
-    def _settled(self, ask, row, used, untold: list, *, ran, ended, stopped) -> dict:
+    def _settled(
+        self, ask, row, used, untold: list, *, ran, ended, stopped, refused
+    ) -> dict:
         """What the row says at the end. A call whose usage was not told to the last word
         counts the most it can have used, and says that this is no exact figure. One that
-        did not end was *stopped* from here, or else failed by itself."""
+        did not end was *stopped* from here, or else failed by itself, or was *refused*.
+
+        ``most_cost_usd`` is what it can have cost at most, seen or not: a cap that asks
+        for it (``lower_bound_at_proposed``) counts that, not what the person pays."""
         if not ran:
             return {"status": "error", "error": "cancelled", "cost_usd": 0.0}
         fields: dict = {"status": "done" if ended else "error"}
@@ -997,6 +1033,8 @@ class MeteredModel:
         if not exact:
             fields["cost_is_lower_bound"] = True
             if not ended and not stopped and used is None and not untold:
+                if refused:  # and so it said: this is no guess
+                    fields["most_cost_usd"] = 0.0
                 return {**fields, "cost_usd": 0.0}  # by the provider, before any work
         try:
             if not exact:
@@ -1005,6 +1043,7 @@ class MeteredModel:
                 most = max(ask.max_output_tokens, told.output_tokens)
                 read = told.input_tokens or self._read_by(ask)
                 used = Usage(read, min(wrote, most))
+                fields["most_cost_usd"] = self._priced(ask.model, Usage(read, most))
             cost = self._priced(ask.model, used)
         except Exception as e:  # noqa: BLE001 - keep the most it can cost
             _log_error("pricing", e)
@@ -1016,16 +1055,18 @@ class MeteredModel:
         return {**fields, **tokens, "cost_usd": cost}
 
     def _settle(self, row: dict, fields: dict) -> None:
+        started = dict(row)
         row.update(fields)
         try:
-            with one_at_a_time(self.ledger, row["principal"]):
-                self.ledger.record(row)
+            settle(self.ledger, started, fields)
         except Exception as e:  # noqa: BLE001 - the first row stands, at the most
             _log_error(f"settling {row['id']}", e)
 
 
 def _refusal(decision: Decision) -> FuelRefused:
     """What the page is told of a policy's no."""
+    if decision.closed:
+        return FuelRefused("busy")
     if decision.call_too_large:  # trying again later would not help
         sentence = "This call is larger than one call may be."
         return FuelRefused("failed", status=413, sentence=sentence)
@@ -1036,6 +1077,7 @@ def mk_fuel_proxy(
     *,
     origins: Iterable[str],
     principal_of: PrincipalOf = signed_in_user,
+    groups_of: GroupsOf = signed_in_groups,
     max_body: int = MAX_BODY,
     body_s: float = DFLT_BODY_S,
     **metered,
@@ -1047,6 +1089,7 @@ def mk_fuel_proxy(
         handler,
         origins=origins,
         principal_of=principal_of,
+        groups_of=groups_of,
         max_body=max_body,
         body_s=body_s,
     )
@@ -1061,6 +1104,7 @@ __all__ = [
     "Finish",
     "FuelHandler",
     "FuelRefused",
+    "GroupsOf",
     "MeteredModel",
     "Price",
     "PrincipalOf",
@@ -1071,5 +1115,6 @@ __all__ = [
     "parse_ask",
     "prepaid_balance",
     "settle_abandoned",
+    "signed_in_groups",
     "signed_in_user",
 ]

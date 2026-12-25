@@ -12,6 +12,8 @@ research + sources are in the README):
   over any ``MutableMapping`` (a ``dol`` store in prod → grows to blob storage untouched).
 - :mod:`~enlace_metering.middleware` — the FastMCP glue (needs the ``[mcp]`` extra) tying
   identity → gate → write-ahead ledger, fail-closed.
+- :mod:`~enlace_metering.admission` — the two steps of any route that spends: let a call
+  in, and close its row.
 - :mod:`~enlace_metering.fuel` — model calls sold as credits: an ASGI endpoint speaking
   the public wire ``fuel/1``, gated and recorded by the two above. No dependency.
 
@@ -30,12 +32,15 @@ from .policy import (
     balance_gate,
     call_count_cap,
     credit_cap,
+    only_while,
     per_call_cap,
+    per_group,
     per_page,
     per_principal,
     require_all,
     rolling_window_calls,
     rolling_window_cap,
+    total_cap,
     unlimited,
 )
 
@@ -89,6 +94,7 @@ def __dir__():
 
 __all__ = [
     # policy (the gate)
+    "total_cap",
     "Decision",
     "GatePolicy",
     "GateRequest",
@@ -101,6 +107,8 @@ __all__ = [
     "rolling_window_calls",
     "balance_gate",
     "per_principal",
+    "per_group",
+    "only_while",
     "per_page",
     "require_all",
     # ledger (the meter)
