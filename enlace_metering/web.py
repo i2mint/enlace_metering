@@ -212,7 +212,14 @@ async def _stream(pieces: AsyncIterator, request: Request, wire: AnswerWire) -> 
     provider's own time limits and task groups hold over the whole answer, and a page that
     reads slowly, or not at all, keeps no provider waiting.
     """
-    send = request.send
+
+    async def send(message) -> None:
+        try:
+            async with _no_longer_than(PAGE_S):
+                await request.send(message)
+        except asyncio.TimeoutError:
+            raise _Gone from None
+
     waiting: asyncio.Queue = asyncio.Queue()
     started = False
 
@@ -229,12 +236,7 @@ async def _stream(pieces: AsyncIterator, request: Request, wire: AnswerWire) -> 
             start = {"type": "http.response.start", "status": 200}
             await send({**start, "headers": [*kinds, *request.cors]})
             body = wire.begin() + body
-        try:
-            async with _no_longer_than(PAGE_S):
-                part = {"type": "http.response.body", "body": body, "more_body": True}
-                await send(part)
-        except asyncio.TimeoutError:
-            raise _Gone from None
+        await send({"type": "http.response.body", "body": body, "more_body": True})
 
     async def run() -> None:
         end: Any = FuelRefused("failed")  # an answer without its end is no answer

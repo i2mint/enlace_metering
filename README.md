@@ -205,7 +205,8 @@ streamText({ model: google("small-model"), tools, messages, maxRetries: 0 });
 | What if an answer does not end? | it is stopped after `longest_s` (ten minutes) or 8 MB, or after `silence_s` without a word |
 | What bounds the bill? | `total_cap`, for all calls on this ledger. Without it, it is the number of accounts times the cap of each. Set a limit at the provider too |
 | What if the provider says no, or is not there? | nothing is paid or counted, and the page is told in our words: `rate_limit`, `model`, `failed` for a request it does not take, `busy` for the rest, a key that it does not accept too |
-| Why `maxRetries: 0`? | an SDK that tries again after a silence pays for each try |
+| Why `maxRetries: 0`? | each try is a call of its own: it counts in the caps, and is paid once the first event has come |
+| Can one person use up the common cap? | up to their own cap, so give each one with `lower_bound_at_proposed=True`. A call stopped before its first event costs the person nothing but counts at the most in a common cap; a `balance` alone does not hold that back |
 | Another provider, or another way to reach this one? | write a `ChatWire`; give a `transport` (it must not follow redirects, nor try again) |
 
 A [policy](#policies-the-strategy-library) must be given: `unlimited()` to only record. Who may call, from which pages, how many at once (counted together with the fuel endpoint's) and what a killed server leaves are as for `fuel/1`, and so is the `X-CSRF-Token` that [enlace_auth](https://github.com/i2mint/enlace_auth) may ask for: give the SDK a `fetch` that adds it.

@@ -35,7 +35,7 @@ import asyncio
 import functools
 import logging
 import re
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import aclosing, asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
@@ -87,8 +87,8 @@ CHAT_TOOL = "chat.complete"
 DFLT_MAX_OUTPUT_TOKENS = 4096
 #: The longest event of a provider's stream that is read, in bytes.
 MAX_EVENT = 1024 * 1024
-#: The longest answer that is read, in bytes as they come. A page that does not read keeps
-#: no more than this in memory.
+#: The longest answer that is read, in bytes as they come. It is also about what a page that
+#: does not read can keep in memory.
 MAX_ANSWER = 8 * 1024 * 1024
 #: The longest that an answer may take from its first byte to its last, in seconds.
 DFLT_LONGEST_S = 600.0
@@ -124,7 +124,9 @@ class Incoming:
 
 
 #: Sends a request and gives the answer while the ``async with`` lasts. It follows no
-#: redirect, which would carry the key elsewhere, and does not try again by itself.
+#: redirect, which would carry the key elsewhere, and does not try again by itself. When
+#: the provider cannot be reached it raises ``FuelRefused("busy")``: for any other error the
+#: call counts at the most it can cost, since nobody knows what was done.
 Transport = Callable[[Outgoing], AsyncContextManager[Incoming]]
 
 
@@ -341,6 +343,10 @@ def chat_app(
             ``enlace_metering[chat]``).
         count_tokens: the most tokens of a text; it is given the whole body.
         longest_s: how long an answer may take, however much it goes on saying.
+        policy: give a cap with ``lower_bound_at_proposed=True``. A call that is stopped
+            before its first event costs the person nothing, but counts in a cap over
+            everybody: a *balance*, or a cap without that flag, does not hold back
+            somebody who does that again and again.
 
     The others are those of :class:`~enlace_metering.fuel.MeteredModel` and
     :func:`~enlace_metering.fuel.fuel_app`. A *policy* is asked for here:
@@ -401,14 +407,16 @@ def chat_app(
         async with transport(wire.request(ask, secret)) as answer:
             if answer.status != 200:
                 raise wire.refusal(answer.status)
-            async for piece in wire.read(
-                replace(answer, chunks=bounded(answer.chunks))
-            ):
-                heard = before + (piece.said.text or "")
-                if secret in heard or secret.encode() in piece.frame:
-                    raise ConnectionError("the provider's answer cannot be passed on")
-                before = heard[-len(secret) :]
-                yield piece
+            answer = replace(answer, chunks=bounded(answer.chunks))
+            async with aclosing(wire.read(answer)) as said:
+                async for piece in said:
+                    heard = before + (piece.said.text or "")
+                    if secret in heard or secret.encode() in piece.frame:
+                        raise ConnectionError(
+                            "the provider's answer cannot be passed on"
+                        )
+                    before = heard[-len(secret) :]
+                    yield piece
 
     async def answer(request: Request) -> None:
         def parse(body: bytes) -> ChatAsk:

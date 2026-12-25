@@ -22,8 +22,14 @@ from typing import Any, AsyncIterator, Callable, Mapping, Optional, Sequence
 from urllib.parse import parse_qs
 
 from .chat import ChatAsk, Incoming, Outgoing, Piece, sse_data
-from .selling import FuelRefused, Said, Usage
+from .selling import FuelRefused, Said, Usage, _no_longer_than
 from .web import event, read_json
+
+#: How long more is waited for once the end and its usage were told, in seconds: the
+#: connection may stay open.
+LINGER_S = 1.0
+#: The route has its own limits, on silence and on the whole answer.
+FOR_EVER = 24 * 3600.0
 
 _PATH = re.compile(r"/models/([^/:]+):streamGenerateContent")
 
@@ -267,8 +273,18 @@ class GeminiWire:
         """
         if not answer.kind.lower().startswith("text/event-stream"):
             raise ConnectionError("the provider did not answer with a stream")
-        ended, begun, told = False, False, {}
-        async for data in sse_data(answer.chunks):
+        ended, begun, told, over = False, False, {}, False
+        events = sse_data(answer.chunks)
+        while True:
+            try:
+                async with _no_longer_than(LINGER_S if over else FOR_EVER):
+                    data = await anext(events, None)
+            except Exception:  # noqa: BLE001 - all was said: how it closes says nothing
+                if over:
+                    return
+                raise
+            if data is None:
+                break
             said = read_json(data)
             if not isinstance(said, dict) or said.get("error"):
                 raise ConnectionError("the provider's stream broke")
@@ -296,8 +312,7 @@ class GeminiWire:
             yield Piece(frame, Said(text, _usage(told), covers=covers))
             begun = begun or bool(candidates or told)
             ended = ended or bool(first.get("finishReason") or blocked)
-            if ended and now:  # all is said, whether or not the connection closes
-                return
+            over = over or (ended and bool(now))
         if not ended:
             raise ConnectionError("the provider's stream broke off")
 

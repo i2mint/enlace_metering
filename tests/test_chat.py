@@ -552,6 +552,22 @@ def test_a_connection_that_stays_open_after_the_end_is_not_waited_for():
     assert (r.events, provider.closed) == (HELLO, 1)
 
 
+def test_what_comes_after_the_end_is_still_passed_on_and_counted():
+    said = [
+        event({"text": "a"}, ends="STOP", usage=(10, 1)),
+        event({"text": "b"}, ends="STOP", usage=(10, 90)),
+    ]
+    ledger = UsageLedger({})
+    assert ask(route(Provider(*said), ledger)).events == said
+    assert rows(ledger)[0]["output_tokens"] == 90
+
+
+def test_a_connection_that_breaks_after_the_end_breaks_nothing():
+    ledger = UsageLedger({})
+    r = ask(route(Provider(*HELLO, then=ConnectionError(KEY)), ledger))
+    assert r.events == HELLO and rows(ledger)[0]["status"] == "done"
+
+
 class Endless(Provider):
     """It goes on for ever, and says nothing that is counted as text."""
 
@@ -635,7 +651,8 @@ def test_an_answer_that_keeps_to_no_limit_is_cut_and_the_page_is_told():
     assert row["most_cost_usd"] == pytest.approx(0.001 + 0.1)
 
 
-def test_a_page_that_reads_nothing_is_let_go(monkeypatch):
+@pytest.mark.parametrize("stuck_at", [1, 2])
+def test_a_page_that_reads_nothing_is_let_go(monkeypatch, stuck_at):
     monkeypatch.setattr("enlace_metering.web.PAGE_S", 0.1)
 
     async def stuck():
@@ -647,7 +664,7 @@ def test_a_page_that_reads_nothing_is_let_go(monkeypatch):
 
         async def send(message):
             sent.append(message)
-            if message.get("more_body"):
+            if len(sent) == stuck_at:
                 await asyncio.Event().wait()
 
         head = {"content-type": "application/json", "origin": PAGE}
@@ -658,7 +675,7 @@ def test_a_page_that_reads_nothing_is_let_go(monkeypatch):
         return sent, len(asyncio.all_tasks())
 
     sent, tasks = asyncio.run(stuck())
-    assert (len(sent), tasks) == (2, 1)
+    assert (len(sent), tasks) == (stuck_at, 1)
 
 
 def test_a_page_that_leaves_stops_the_provider_and_pays_what_it_saw():
