@@ -85,7 +85,7 @@ def _entry_ts(entry: dict) -> Optional[datetime]:
         return None
     try:
         return _as_utc(datetime.fromisoformat(raw))
-    except ValueError:
+    except (ValueError, OverflowError):
         return None
 
 

@@ -25,6 +25,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Callable, Collection, Mapping, Optional, Protocol
 
+from .ledger import _as_utc
+
 
 class UsageQuery(Protocol):
     """The read side a policy needs: a principal's spend / call-count since a time.
@@ -132,6 +134,7 @@ def _period_start(now: datetime, period: str) -> datetime:
     """
     if period not in _PERIODS:
         raise ValueError(f"period must be one of {_PERIODS}, got {period!r}")
+    now = _as_utc(now)  # rows are filed by the month of UTC
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     if period == "hour":
         return now.replace(minute=0, second=0, microsecond=0)

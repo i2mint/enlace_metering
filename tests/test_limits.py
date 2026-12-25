@@ -19,6 +19,7 @@ from enlace_metering import (
     mk_fuel_proxy,
     only_while,
     per_group,
+    per_principal,
     prepaid_balance,
     require_all,
     settle_abandoned,
@@ -440,6 +441,11 @@ def test_the_month_is_that_of_utc_whatever_the_clock_says():
     """Ten hours into September in Brisbane, it is still August in the ledger."""
     brisbane = timezone(timedelta(hours=10))
     now = datetime(2026, 9, 1, 5, tzinfo=brisbane)
+    for policy in (total_cap(5), credit_cap(5)):
+        ledger = UsageLedger({})
+        ledger.record(row(1, "eve", ts=NOW + timedelta(days=5), cost_usd=5.0))
+        for at in (now, now.astimezone(timezone.utc)):
+            assert not policy(GateRequest("eve", ledger, at)).allow
     ledger = UsageLedger({}, overall=total_cap(0.3))
     app = endpoint(ledger, credit_cap(0.3), now=lambda: now)
     people = [ANN, ANN, BOB, EVE]
@@ -523,6 +529,32 @@ def test_many_hellos_ask_the_common_policy_once():
 
     assert {r.status for r in asyncio.run(many())} == {200}
     assert len(asked) == 1
+
+
+def test_a_hello_is_answered_for_its_own_person():
+    """Also when two ask at one time."""
+
+    def overall(request):
+        time.sleep(0.1)
+        return per_principal({ANN: unlimited()})(request)
+
+    app = endpoint(UsageLedger({}, overall=overall))
+
+    async def both():
+        origin = [("origin", PAGE)]
+        ask = (
+            ask_app(app, "GET", "/hello", user=u, headers=origin) for u in (ANN, BOB)
+        )
+        return [r.status for r in await asyncio.gather(*ask)]
+
+    assert asyncio.run(both()) == [200, 429]
+
+
+def test_a_row_at_the_edge_of_time_counts_and_stops_nobody():
+    ledger = UsageLedger({})
+    early = row(1, cost_usd=1.0) | {"ts": "0001-01-01T00:00:00+10:00"}
+    ledger.record(early)
+    assert ledger.spend_of_all_since(NOW - timedelta(days=1)) == 1.0
 
 
 def test_a_hello_is_asked_with_the_groups_and_the_page_of_the_caller():

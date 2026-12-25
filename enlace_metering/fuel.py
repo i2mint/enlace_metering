@@ -323,8 +323,8 @@ def fuel_app(
     signed-in person's credit; there is no way to allow every page. *principal_of* tells
     who is calling from the ASGI scope (default: enlace_auth's signed-in account); nobody
     is a 401. *groups_of* tells the same way which groups they are in, at every call; when
-    it cannot, the call is refused. A body longer than *max_body* bytes, or not there after *body_s* seconds, is
-    refused. Whatever goes wrong inside is answered with a code of the wire, and only the
+    it cannot, the call is refused. A body longer than *max_body* bytes, or not there
+    after *body_s* seconds, is refused. Whatever goes wrong inside is answered with a code of the wire, and only the
     kind of the error is logged.
     """
     allowed = _checked_origins(origins)
@@ -876,7 +876,7 @@ class MeteredModel:
     async def hello(self, caller: Caller) -> Mapping[str, Any]:
         fuel = {"label": self.label, "unit": self.unit}
         if getattr(self.ledger, "overall", None) is not None:
-            asked = "open", caller.origin, frozenset(caller.groups)
+            asked = caller.principal, caller.origin, frozenset(caller.groups)
             refused = await self._shared(asked, lambda: self._closed_to(caller))
             if refused is not None:
                 raise refused
@@ -1016,9 +1016,7 @@ class MeteredModel:
         (:func:`~enlace_metering.admission.admit`). What cannot be told (a price, a
         balance, the ledger) refuses the call."""
         try:
-            now = (
-                self.now()
-            )  # once: at a month's end, asked and written in the same one
+            now = self.now()  # once, or a month's end may come between the two uses
             new = self._row(caller, ask, now)
             row.update(
                 admit(
