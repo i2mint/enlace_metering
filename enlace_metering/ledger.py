@@ -14,13 +14,16 @@ a hostile identity nor a hostile operation name can escape the ledger prefix.
 
 from __future__ import annotations
 
+import logging
 import math
 import threading
 import weakref
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Callable, Iterable, Iterator, MutableMapping, Optional
+from typing import Any, Callable, Iterable, Iterator, MutableMapping, Optional
+
+_logger = logging.getLogger(__name__)
 
 
 def safe_key_component(value: str, *, what: str = "key") -> str:
@@ -56,7 +59,9 @@ def _as_utc(dt: datetime) -> datetime:
     which in a fail-closed middleware would turn one badly-stamped ledger row into a
     hard failure of every subsequent gated call.
     """
-    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)  # rows are filed by the month of UTC
 
 
 def _money(value) -> Optional[float]:
@@ -80,7 +85,7 @@ def _entry_ts(entry: dict) -> Optional[datetime]:
         return None
     try:
         return _as_utc(datetime.fromisoformat(raw))
-    except ValueError:
+    except (ValueError, OverflowError):
         return None
 
 
@@ -93,8 +98,41 @@ _ASKED = (
     "cost_usd",
     "cost_is_lower_bound",
     "proposed_cost_usd",
+    "most_cost_usd",
     "origin",
 )
+
+
+def _spend(
+    entries: Iterable[dict],
+    since: datetime,
+    *,
+    lower_bound_at_proposed: bool,
+    started_at_proposed: bool,
+    written_off_too: bool = False,
+) -> float:
+    """The cost of the *entries* at/after *since* (:meth:`UsageLedger.spend_since`)."""
+    total = 0.0
+    for entry in entries:
+        ts = _entry_ts(entry)
+        if ts is not None and ts < since:
+            continue
+        cost, most = _money(entry.get("cost_usd")), None
+        if started_at_proposed and entry.get("status") == "started":
+            most = _money(entry.get("proposed_cost_usd"))
+        elif (
+            lower_bound_at_proposed
+            and entry.get("cost_is_lower_bound") is True
+            and (written_off_too or entry.get("error") != ABANDONED)
+        ):
+            most = _money(entry.get("most_cost_usd"))
+            if most is None:
+                most = _money(entry.get("proposed_cost_usd"))
+        if most is not None:
+            cost = max(most, 0.0) if cost is None else max(cost, most, 0.0)
+        if cost is not None:
+            total += cost
+    return total
 
 
 #: Held for a moment, to remember a row only if none was written since it was read.
@@ -126,11 +164,21 @@ class UsageLedger:
     that changes the keys may pass on the listing of the store inside it, whose keys are
     others, and rows that are not seen are not counted: so it is never looked for on the
     store, and the first ``record`` raises when the listing does not have its row.
+
+    ``overall`` is a policy that every call on this ledger is held to, whoever makes it
+    and by whichever route, beside the policy of the route:
+    ``UsageLedger(store, overall=total_cap(50))``. It is given here, once, so that no
+    route can forget it. :mod:`~enlace_metering.admission` asks it, for the calls that
+    come through this object: another ledger over the same store has none unless you
+    give it one, and two store objects over the same files do not wait for each other.
+    It is asked with the whole store held, so it must not wait for a person's rows
+    (:func:`settle_abandoned <enlace_metering.fuel.settle_abandoned>` does), nor hang.
     """
 
     store: MutableMapping
     remember_settled: bool = False
     keys_under: Optional[Callable[[str], Iterable[str]]] = None
+    overall: Optional[Callable[[Any], Any]] = None
     _settled: dict = field(default_factory=dict, init=False, repr=False, compare=False)
     _last_write: list = field(
         default_factory=lambda: [None], init=False, repr=False, compare=False
@@ -151,11 +199,16 @@ class UsageLedger:
             with _remembering:
                 self._last_write[0] = object()
                 self._settled.pop(key, None)
-        if self.keys_under and not self._listing_seen:
-            if key not in self.keys_under(f"{principal}/"):
+        if not self._listing_seen:
+            if self.keys_under and key not in self.keys_under(f"{principal}/"):
                 raise ValueError(
                     f"keys_under does not list {key!r}, which was just written: give "
                     "the listing of this very store, or none"
+                )
+            if self.overall and key not in list(self.store):
+                raise ValueError(
+                    f"the store does not list {key!r}, which was just written, so "
+                    "nothing can be summed over everybody"
                 )
             self._listing_seen.append(True)
         return key
@@ -200,6 +253,46 @@ class UsageLedger:
             if origin is None or entry.get("origin") == origin:
                 yield entry
 
+    def _all_entries(self, *, since_month: str) -> Iterator[dict]:
+        """Yield everybody's entries from *since_month* on. One that cannot be read is
+        named in the log and stops the sum: a cap that skips a row is no cap."""
+        for key in list(self.store):
+            parts = key.split("/")
+            if len(parts) != 3 or parts[1] < since_month:  # or no row of a ledger
+                continue
+            try:
+                entry = self._entry(key)
+                entry.get  # a row is a mapping
+            except Exception:
+                if key not in self.store:  # removed since it was listed
+                    continue
+                _logger.error("enlace_metering: cannot read the row %s", parts[2])
+                raise
+            yield entry
+
+    def spend_of_all_since(
+        self,
+        since: datetime,
+        *,
+        lower_bound_at_proposed: bool = False,
+        started_at_proposed: bool = False,
+    ) -> float:
+        """What :meth:`spend_since` says, of everybody together. One difference: with
+        ``lower_bound_at_proposed`` a call that was written off still counts at its
+        estimate, since the provider may have billed it.
+
+        It lists the names of all rows, and reads those since *since*: give the ledger
+        ``remember_settled=True`` to read each settled one once.
+        """
+        since = _as_utc(since)
+        return _spend(
+            self._all_entries(since_month=since.strftime("%Y-%m")),
+            since,
+            lower_bound_at_proposed=lower_bound_at_proposed,
+            started_at_proposed=started_at_proposed,
+            written_off_too=True,
+        )
+
     def spend_since(
         self,
         principal: str,
@@ -218,31 +311,21 @@ class UsageLedger:
         finite ``proposed_cost_usd`` estimate, unless it was written off
         (:func:`~enlace_metering.fuel.settle_abandoned`). With ``started_at_proposed=True`` so does
         a call under way (``status`` is ``"started"``), whose row has no cost yet. An
-        estimate below nothing counts as nothing. With ``origin``, only calls made from
+        estimate below nothing counts as nothing. A row that says what it can have cost
+        at most, now that it has ended (``most_cost_usd``), counts at that instead of at
+        its estimate. With ``origin``, only calls made from
         that page's origin count. The defaults leave the sum unchanged.
         """
         since = _as_utc(since)
-        since_month = since.strftime("%Y-%m")
-        total = 0.0
-        for entry in self._entries_for(
-            principal, since_month=since_month, origin=origin
-        ):
-            ts = _entry_ts(entry)
-            if ts is None or ts >= since:
-                cost = _money(entry.get("cost_usd"))
-                unknown = (
-                    lower_bound_at_proposed
-                    and entry.get("cost_is_lower_bound") is True
-                    and entry.get("error") != ABANDONED  # written off, at nothing
-                ) or (started_at_proposed and entry.get("status") == "started")
-                if unknown:
-                    proposed = _money(entry.get("proposed_cost_usd"))
-                    if proposed is not None:
-                        proposed = max(proposed, 0.0)
-                        cost = proposed if cost is None else max(cost, proposed)
-                if cost is not None:
-                    total += cost
-        return total
+        entries = self._entries_for(
+            principal, since_month=since.strftime("%Y-%m"), origin=origin
+        )
+        return _spend(
+            entries,
+            since,
+            lower_bound_at_proposed=lower_bound_at_proposed,
+            started_at_proposed=started_at_proposed,
+        )
 
     def count_since(
         self, principal: str, since: datetime, *, origin: Optional[str] = None
@@ -272,10 +355,13 @@ def lock_of(ledger: UsageLedger, principal: str) -> threading.RLock:
     this process: with it, a check and the row it lets in are one step, for tools and AI
     calls alike. Its holder may need the event loop (a balance that asks an async client),
     so never block the loop on it: try, and sleep in between."""
+    return _lock(ledger, str(principal).lower())
+
+
+def _lock(ledger: UsageLedger, whose: str) -> threading.RLock:
     store = getattr(ledger, "store", ledger)
     with _finding_a_lock:
-        key = id(store), str(principal).lower()
-        return _locks.setdefault(key, threading.RLock())
+        return _locks.setdefault((id(store), whose), threading.RLock())
 
 
 @contextmanager
@@ -283,3 +369,16 @@ def one_at_a_time(ledger: UsageLedger, principal: str) -> Iterator[None]:
     """Hold :func:`lock_of`, waiting for it: from a worker thread only."""
     with lock_of(ledger, principal):
         yield
+
+
+@contextmanager
+def writing(ledger: UsageLedger, principal: str) -> Iterator[None]:
+    """:func:`one_at_a_time`, for whoever writes a row: with an ``overall`` policy, the
+    whole store is held as well, after the person, so that nobody sums everybody's rows
+    while one is being replaced."""
+    with one_at_a_time(ledger, principal):
+        if getattr(ledger, "overall", None) is None:
+            yield
+        else:
+            with _lock(ledger, "/"):  # which no person can be called
+                yield

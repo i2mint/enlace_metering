@@ -1423,6 +1423,13 @@ class MeteringMiddleware(Middleware):
         redact: Optional[Redactor] = None,
         redact_logs: Union[bool, str, Iterable[str]] = ALL_LOGGERS,
     ):
+        if getattr(ledger, "overall", None) is not None:
+            # Tools are let in on the event loop, where waiting for the whole store with
+            # the person's rows held would let two calls of one person through.
+            raise ValueError(
+                "this middleware does not ask a ledger's `overall` policy: give it a "
+                "ledger without one, over a store of its own"
+            )
         self.ledger = ledger
         self.policy: GatePolicy = policy or unlimited()
         self.allowed = {e.lower() for e in allowed} if allowed is not None else None
