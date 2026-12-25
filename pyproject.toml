@@ -34,7 +34,9 @@ Homepage = "https://github.com/i2mint/enlace_metering"
 [project.optional-dependencies]
 # The FastMCP metering middleware (enlace_metering.middleware).
 mcp = ["fastmcp>=2.0"]
-dev = ["pytest", "fastmcp>=2.0"]
+# Reaching a provider from the chat route (enlace_metering.chat).
+chat = ["httpx>=0.27"]
+dev = ["pytest", "fastmcp>=2.0", "httpx>=0.27"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["enlace_metering"]

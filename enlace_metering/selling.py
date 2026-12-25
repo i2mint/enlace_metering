@@ -425,8 +425,12 @@ class Till:
                         untold.append(said.text)
                         room -= len(said.text)
                         if said.usage is not None:
-                            used = _checked_usage(said.usage)
-                            untold = [] if said.covers else untold
+                            told, used = used, _checked_usage(said.usage)
+                            if said.covers:
+                                untold = []
+                            elif told is not None:  # what was told before still holds
+                                wrote = max(told.output_tokens, used.output_tokens)
+                                used = replace(used, output_tokens=wrote)
                         if too_late():
                             raise asyncio.TimeoutError
                         if sale.passed(piece):

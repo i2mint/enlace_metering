@@ -141,7 +141,7 @@ app.mount("/api/fuel", fuel)                     # any ASGI host
 | What if calls run side by side? | each is recorded at the most it can cost before it runs, so together they cannot pass the balance; the real cost replaces it at the end |
 | What if a page closes, or the provider fails half-way? | the model is stopped. What it told of its usage is counted, and the most that the text since then can have been (`cost_is_lower_bound`), so closing early is no way to pay less. That is too much for English: yield a `Usage` early (many providers tell what they read first) and one at the end, or give your tokenizer as `count_tokens` |
 | What if the provider refuses the call? | an error before any text or `Usage` costs the person nothing, however often a page asks. If your provider bills you for it, yield its `Usage` before you raise, or set a [policy](#policies-the-strategy-library) on the number of calls |
-| What if the same ledger meters MCP tools? | `prepaid_balance` counts a tool under way at its `estimate_cost`; without an estimate, only once it has ended. One that is cancelled counts at the cost it told, or else at its estimate. A tool that calls another metered tool needs credit for both estimates. A killed server leaves its row `started`, at the estimate: name the tool in `settle_abandoned(…, tools=["fuel.complete", "render"])` |
+| What if the same ledger meters MCP tools? | `prepaid_balance` counts a tool under way at its `estimate_cost`; without an estimate, only once it has ended. One that is cancelled counts at the cost it told, or else at its estimate. A tool that calls another metered tool needs credit for both estimates. A killed server leaves its row `started`, at the estimate: name the tool in `settle_abandoned(…, tools=["fuel.complete", "chat.complete", "render"])` |
 | What if a model thinks before it speaks? | nobody sees that, so a call closed before the first word pays for the prompt only, unless `call_model` yields a `Usage` as it goes |
 | How many at once? | four calls of one person (`at_once`); one more is told `rate_limit` |
 | What if the server is killed, or stopped with calls under way? | they may stay at the most they can cost, until `settle_abandoned(ledger, older_than=timedelta(hours=1))` settles them at nothing: run it at start |
@@ -153,6 +153,46 @@ Any [policy](#policies-the-strategy-library) can stand beside the balance or in 
 Behind [enlace_auth](https://github.com/i2mint/enlace_auth), a `POST` outside `/api/` needs its `X-CSRF-Token` header (and one under `/api/` too, for an app that says `csrf = true`): give byok's `endpointSource` a `fetch` that adds it. The balance, the policy and the store are called from several threads. The check and the first record are one step for each person within a process, for endpoints and MCP tools that share one store object; with several worker processes on one ledger, calls in different ones can pass a balance together, by at most what they cost. The store must replace a file in one step (write another, then rename it): a row left half written refuses that person's later calls. `prepaid_balance` reads all of a person's rows for each call: past some thousands, use `UsageLedger(store, remember_settled=True)`, which reads each settled row once for as long as that object lives: make one, and share it. (Then a settled row that you correct in place is seen by a running server only when it starts again.)
 
 No provider and no price list ship here: `call_model` and `price` are yours.
+
+## Sell a chat that calls tools: the provider's own wire
+
+`fuel/1` carries one prompt and a text. A chat with a history and tools can go through `chat_app` instead: the page keeps the SDK it has, takes this route as its base URL and has no key. Google's `streamGenerateContent` is the wire that ships (`pip install 'enlace_metering[chat]'`).
+
+```python
+import os
+import enlace_metering as em
+
+chat = em.chat_app(
+    wire=em.GeminiWire(),
+    key=lambda: os.environ["AI_KEY"],            # read at each call; never sent to a page, never logged
+    ledger=ledger,                               # the same one as the fuel endpoint's: one cap, one switch
+    policy=em.credit_cap(2, lower_bound_at_proposed=True),
+    price=price,                                 # (model, Usage) -> USD
+    models=["small-model"],                      # any other is refused
+    origins=["https://apps.example.com"],
+    max_output_tokens=4096,                      # what the model thinks is part of it
+)
+app.mount("/api/ai/google", chat)
+```
+
+```js
+const google = createGoogleGenerativeAI({ baseURL: "/api/ai/google", apiKey: "none" }); // @ai-sdk/google
+streamText({ model: google("small-model"), tools, messages, maxRetries: 0 });
+```
+
+| Question | Answer |
+|---|---|
+| Is it an open proxy? | no. One address is answered, `POST /models/{model}:streamGenerateContent?alt=sse`, and every field of the request must be on a list. The body is written anew; no header of the page goes on |
+| What goes through? | texts, thoughts, the page's own tools and their answers, a system text, a JSON schema, the usual settings |
+| What does not? | what has another price than tokens of text, or that nobody here can count: pictures, sound and files, search and code tools, caches, service tiers, several answers. The refusal (400) names the field |
+| What does a call cost before it runs? | each byte of the body as a token, and the whole `max_output_tokens`. Give your tokenizer as `count_tokens` to come closer |
+| And at the end? | what the provider says was used, thinking included, at your `price`. Tokens that it read from a cache of its own are counted like the others |
+| What if the answer breaks off? | the page gets an error event. The person pays what the provider told so far and the text since then; a common cap counts the most |
+| What if the provider says no? | nothing is paid, and the page is told in our words: `rate_limit`, `model`, `failed` for a request it does not take, `busy` for the rest, a key that it does not accept too |
+| Why `maxRetries: 0`? | an SDK that tries again after a silence pays for each try |
+| Another provider, or another way to reach this one? | write a `ChatWire`; give a `transport` (it must not follow redirects, nor try again) |
+
+A [policy](#policies-the-strategy-library) must be given: `unlimited()` to only record. Who may call, from which pages, how many at once (counted together with the fuel endpoint's) and what a killed server leaves are as for `fuel/1`, and so is the `X-CSRF-Token` that [enlace_auth](https://github.com/i2mint/enlace_auth) may ask for: give the SDK a `fetch` that adds it.
 
 ## Ledger layout
 
@@ -178,6 +218,7 @@ fastmcp logs a failing tool's traceback *before* the middleware sees the excepti
 ```bash
 pip install enlace_metering           # core: policy + ledger (no deps)
 pip install 'enlace_metering[mcp]'    # + the FastMCP middleware
+pip install 'enlace_metering[chat]'   # + reaching a provider from chat_app (httpx)
 ```
 
 ## Research — how usage-based metering / quotas are built

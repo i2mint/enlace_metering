@@ -274,7 +274,7 @@ def settle_abandoned(
     ledger: UsageLedger,
     *,
     older_than: timedelta,
-    tools: Collection[str] = ("fuel.complete",),
+    tools: Collection[str] = ("fuel.complete", "chat.complete"),
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
 ) -> int:
     """Settle at nothing the calls that a process left at their highest price when it was
@@ -283,7 +283,8 @@ def settle_abandoned(
     Nobody knows what they used, and the person did not end them. (A cap over everybody,
     :func:`~enlace_metering.policy.total_cap`, goes on counting them.) *older_than*: longer
     than any call can last, or one that still runs is settled too. *tools*: whose calls,
-    by the ``tool`` of their rows; name your MCP tools too when :func:`prepaid_balance`
+    by the ``tool`` of their rows, by default the fuel endpoint's and the
+    chat's (:func:`~enlace_metering.chat.chat_app`); name your MCP tools too when :func:`prepaid_balance`
     or a cap with ``started_at_proposed`` counts them. Run it when the server starts, or
     now and then.
 

@@ -16,6 +16,10 @@ research + sources are in the README):
   in, and close its row.
 - :mod:`~enlace_metering.fuel` — model calls sold as credits: an ASGI endpoint speaking
   the public wire ``fuel/1``, gated and recorded by the two above. No dependency.
+- :mod:`~enlace_metering.chat` and :mod:`~enlace_metering.gemini` — a provider's own
+  streaming chat, tools included, passed through on the host's key (``[chat]`` extra).
+- :mod:`~enlace_metering.selling` and :mod:`~enlace_metering.web` — what those two routes
+  share: one answer sold against the ledger, and one request of a web page.
 
 The core (policy + ledger) is **dependency-free**; the middleware is imported lazily,
 so ``import enlace_metering`` never requires ``fastmcp``.
@@ -75,6 +79,8 @@ _LAZY = {
     "MeteredModel": "enlace_metering.fuel",
     "prepaid_balance": "enlace_metering.fuel",
     "settle_abandoned": "enlace_metering.fuel",
+    "chat_app": "enlace_metering.chat",
+    "GeminiWire": "enlace_metering.gemini",
 }
 
 
